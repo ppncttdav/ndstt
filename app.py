@@ -1844,14 +1844,14 @@ def render_crew_board_html(roster_names, r_roles, date_str_display):
 
     # 1. Tách rõ Chỉ huy ca & từng BTV trực số (ghi rõ tên + mảng phụ trách)
     role_short_map = {
-        0: "LĐ Ban",
-        1: "LĐP / TKTS",
-        2: "MXH + Video",
-        3: "TCSX / LPS",
-        4: "TKTS (2)",
-        5: "SX Video, LPS",
-        6: "Cổng TTĐT",
-        7: "App",
+        0: "LĐB",
+        1: "LĐP",
+        2: "BT1",
+        3: "TCSX",
+        4: "BT2",
+        5: "BT3",
+        6: "BT4",
+        7: "BT5",
     }
     leads = []
     for idx in (0, 1, 3):
