@@ -1848,10 +1848,10 @@ def render_crew_board_html(roster_names, r_roles, date_str_display):
         1: "LĐP",
         2: "BT1",
         3: "TCSX",
-        4: "BT2",
-        5: "BT3",
-        6: "BT4",
-        7: "BT5",
+        4: "BT5",
+        5: "BT2",
+        6: "BT3",
+        7: "BT4",
     }
     leads = []
     for idx in (0, 1, 3):
