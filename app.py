@@ -1884,7 +1884,6 @@ def render_crew_board_html(roster_names, r_roles, date_str_display):
     if t2_exists and t2_raw:
         t2_pairs = extract_today_in_2_roster(t2_raw)
         t2_active = [(lbl, name) for lbl, name in t2_pairs if _clean_person(name)]
-        t2_badge = f'<span class="crew-count-pill">{len(t2_active)} nhân sự</span>'
         t2_chips = []
         for lbl, name in t2_pairs:
             clean_n = _clean_person(name)
@@ -1911,10 +1910,9 @@ def render_crew_board_html(roster_names, r_roles, date_str_display):
             <div class="crew-panel">
                 <div class="crew-panel-hdr">
                     <span class="crew-panel-title">👥 Kíp Trực Số ({html_lib.escape(date_str_display)})</span>
-                    <span class="crew-count-pill emerald">{len(btv_members)} BTV trực</span>
                 </div>
                 <div class="crew-lead-row">{leads_html}</div>
-                <div class="crew-section-sub">BTV trực số theo mảng:</div>
+                <div class="crew-section-sub">BTV trực số:</div>
                 <div class="crew-lead-row" style="margin-bottom:0;">{btv_html}</div>
             </div>
             <div class="crew-panel">
