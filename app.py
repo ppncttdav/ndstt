@@ -647,29 +647,56 @@ def queue_bg_scan(text, smart_status="", post_date_str=""):
     AI_ENGINE["executor"].submit(_bg_task, text, api_key, model_name, today_str, text_hash)
 
 # ================= BACKGROUND TASKS ĐỂ TĂNG TỐC GIAO DIỆN =================
+def _find_trucso_header_idx(all_vals):
+    for idx in range(min(10, len(all_vals))):
+        row_upper = [str(x).strip().upper() for x in all_vals[idx]]
+        if "STATUS" in row_upper or "NỘI DUNG" in row_upper:
+            return idx
+    return 3
+
 def bg_add_news(tab_name, ts_noidung, ts_dinhdang, plats, ts_status, ts_check, ts_nguon, ts_nhansu, post_time_str, post_date_str, merged_link_duyet):
     with SHEET_LOCK:
         try:
             sh_trucso = ket_noi_sheet(LINK_VO_TRUC_SO)
             wks_today = sh_trucso.worksheet(tab_name)
             all_rows = wks_today.get("A1:O300")
-            
+
+            header_idx = _find_trucso_header_idx(all_rows)
+            headers_upper = [str(x).strip().upper() for x in (all_rows[header_idx] if header_idx < len(all_rows) else [])]
+            has_14_std = ("THẨM ĐỊNH" in headers_upper) and ("THỜI GIAN ĐĂNG BÀI" in headers_upper or "THỜI GIAN ĐĂNG" in headers_upper)
+            start_data_0 = header_idx + 2 if (header_idx + 2) < len(all_rows) else 5
+
             start_stt = 1
-            start_row_idx = 5
-            for i, r in enumerate(all_rows[5:]):
+            insert_at_0 = start_data_0
+            for i, r in enumerate(all_rows[start_data_0:]):
+                b_val = str(r[1] if len(r) > 1 else "").strip().upper()
+                c_val = str(r[2] if len(r) > 2 else "").strip().upper()
+                d_val = str(r[3] if len(r) > 3 else "").strip().upper()
+                if "PHÂN CÔNG TRẢ LỜI" in b_val or ("LINK" in c_val and "PHỤ TRÁCH" in d_val):
+                    break
                 r_str = "".join([str(x).strip() for x in r])
-                if "PHÂN CÔNG TRẢ LỜI" in r_str.upper(): break
-                if r_str: 
-                    start_row_idx = i + 5 + 1
+                if r_str:
+                    insert_at_0 = start_data_0 + i + 1
                     if len(r) > 0 and str(r[0]).strip().isdigit():
                         start_stt = int(str(r[0]).strip()) + 1
 
-            # Lưu vết thứ tự bài vừa thêm vào danh sách thứ tự gốc của ngày hôm đó
             added_map = AI_ENGINE.setdefault("added_order", {})
-            order_list = added_map.setdefault(tab_name, [])
+            order_list = list(added_map.get(tab_name, []))
+            if not order_list and len(all_rows) > 1 and len(all_rows[1]) > 13:
+                raw_saved = str(all_rows[1][13]).strip()
+                if raw_saved.startswith("[") and raw_saved.endswith("]"):
+                    try:
+                        order_list = json.loads(raw_saved)
+                    except Exception:
+                        order_list = []
             clean_title = str(ts_noidung).strip()
             if clean_title and clean_title not in order_list:
                 order_list.append(clean_title)
+                added_map[tab_name] = order_list
+                try:
+                    wks_today.update_cell(2, 14, json.dumps(order_list, ensure_ascii=False))
+                except Exception:
+                    pass
 
             combined_tg = format_thoi_gian_dang(post_time_str, post_date_str)
             rows_to_add = []
@@ -679,30 +706,65 @@ def bg_add_news(tab_name, ts_noidung, ts_dinhdang, plats, ts_status, ts_check, t
                 else:
                     row = [start_stt, "", ts_dinhdang, p, ts_status, "", "", "", "", "", "", "", "", ""]
                 rows_to_add.append(row)
-                start_stt += 1 
-            
-            wks_today.insert_rows(rows_to_add, row=start_row_idx + 1)
-            try:
-                wks_today.spreadsheet.batch_update({
-                    "requests": [{
-                        "repeatCell": {
-                            "range": {
-                                "sheetId": wks_today.id,
-                                "startRowIndex": start_row_idx,
-                                "endRowIndex": start_row_idx + len(rows_to_add),
-                                "startColumnIndex": 0,
-                                "endColumnIndex": 15
-                            },
-                            "cell": {"userEnteredFormat": {}},
-                            "fields": "userEnteredFormat(backgroundColor,backgroundColorStyle)"
+                start_stt += 1
+
+            wks_today.insert_rows(rows_to_add, row=insert_at_0 + 1, value_input_option="USER_ENTERED")
+
+            end_new_0 = insert_at_0 + len(rows_to_add)
+            reqs = [
+                {
+                    "repeatCell": {
+                        "range": {"sheetId": wks_today.id, "startRowIndex": insert_at_0, "endRowIndex": end_new_0, "startColumnIndex": 0, "endColumnIndex": 14},
+                        "cell": {
+                            "userEnteredFormat": {
+                                "backgroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0},
+                                "wrapStrategy": "WRAP",
+                                "verticalAlignment": "MIDDLE",
+                                "textFormat": {"fontFamily": "Times New Roman"},
+                                "borders": {
+                                    "top": {"style": "SOLID"}, "bottom": {"style": "SOLID"},
+                                    "left": {"style": "SOLID"}, "right": {"style": "SOLID"}
+                                }
+                            }
+                        },
+                        "fields": "userEnteredFormat(backgroundColor,wrapStrategy,verticalAlignment,textFormat.fontFamily,borders)"
+                    }
+                },
+                {
+                    "repeatCell": {
+                        "range": {"sheetId": wks_today.id, "startRowIndex": insert_at_0, "endRowIndex": end_new_0, "startColumnIndex": 0, "endColumnIndex": 1},
+                        "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER"}},
+                        "fields": "userEnteredFormat.horizontalAlignment"
+                    }
+                },
+                {
+                    "repeatCell": {
+                        "range": {"sheetId": wks_today.id, "startRowIndex": insert_at_0, "endRowIndex": end_new_0, "startColumnIndex": 11, "endColumnIndex": 12},
+                        "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER"}},
+                        "fields": "userEnteredFormat.horizontalAlignment"
+                    }
+                },
+            ]
+            if len(rows_to_add) > 1:
+                for col_idx in (1, 5, 6, 7, 8, 9, 10, 11, 12, 13):
+                    reqs.append({
+                        "mergeCells": {
+                            "range": {"sheetId": wks_today.id, "startRowIndex": insert_at_0, "endRowIndex": end_new_0, "startColumnIndex": col_idx, "endColumnIndex": col_idx + 1},
+                            "mergeType": "MERGE_ALL"
                         }
-                    }]
-                })
+                    })
+            wks_today.spreadsheet.batch_update({"requests": reqs})
+
+            try:
+                r_a1_s, r_a1_e = insert_at_0 + 1, end_new_0
+                set_data_validation_for_cell_range(wks_today, f"C{r_a1_s}:C{r_a1_e}", DataValidationRule(condition=BooleanCondition('ONE_OF_LIST', OPTS_DINH_DANG), showCustomUi=True))
+                set_data_validation_for_cell_range(wks_today, f"D{r_a1_s}:D{r_a1_e}", DataValidationRule(condition=BooleanCondition('ONE_OF_LIST', OPTS_NEN_TANG), showCustomUi=True))
+                set_data_validation_for_cell_range(wks_today, f"E{r_a1_s}:E{r_a1_e}", DataValidationRule(condition=BooleanCondition('ONE_OF_LIST', OPTS_STATUS_TRUCSO), showCustomUi=True))
             except Exception:
                 pass
 
-            # Mặc định giữ nguyên vị trí vừa thêm ở cuối bảng (sort_mode="keep"), chỉ gộp ô & đánh lại STT
-            sort_vo_truc_so_sheet(wks_today, sort_mode="keep")
+            if not has_14_std:
+                sort_vo_truc_so_sheet(wks_today, sort_mode="keep")
 
             AI_ENGINE["optimistic_posts"] = [
                 op for op in AI_ENGINE.get("optimistic_posts", [])
@@ -712,31 +774,27 @@ def bg_add_news(tab_name, ts_noidung, ts_dinhdang, plats, ts_status, ts_check, t
         except Exception as e:
             logger.error(f"Lỗi thêm bài ngầm: {e}")
 
-def bg_update_post(tab_name, first_row_idx, e_nd, e_ng, e_ns, final_tcsx, final_ldp, final_td, merged_link_duyet_update, platform_updates):
+def bg_update_post(
+    tab_name, first_row_idx, e_nd, e_ng, e_ns,
+    final_tcsx, final_ldp, final_td, merged_link_duyet_update, platform_updates,
+    orig_snapshot=None
+):
     with SHEET_LOCK:
         try:
             sh_trucso = ket_noi_sheet(LINK_VO_TRUC_SO)
             wks_today = sh_trucso.worksheet(tab_name)
-            
-            all_vals = wks_today.get_all_values()
-            header_idx = 3
-            for idx in range(min(10, len(all_vals))):
-                row_upper = [str(x).strip().upper() for x in all_vals[idx]]
-                if "STATUS" in row_upper or "NỘI DUNG" in row_upper:
-                    header_idx = idx
-                    break
-            headers = [str(h).strip().upper() for h in all_vals[header_idx]]
 
-            first_sheet_row = first_row_idx + 6
+            all_vals = wks_today.get("A1:O15")
+            header_idx = _find_trucso_header_idx(all_vals)
+            headers = [str(h).strip().upper() for h in (all_vals[header_idx] if header_idx < len(all_vals) else [])]
+            data_start_1based = header_idx + 3
+            first_sheet_row = int(first_row_idx) + data_start_1based
 
-            # Nếu BTV/TCSX sửa tên tiêu đề bài, cập nhật lại tên mới trong danh sách thứ tự thêm bài
-            if first_sheet_row - 1 < len(all_vals) and len(all_vals[first_sheet_row - 1]) > 1:
-                old_title = str(all_vals[first_sheet_row - 1][1]).strip()
-                new_title = str(e_nd).strip()
-                if old_title and new_title and old_title != new_title:
-                    order_list = AI_ENGINE.setdefault("added_order", {}).setdefault(tab_name, [])
-                    if old_title in order_list:
-                        order_list[order_list.index(old_title)] = new_title
+            orig = orig_snapshot or {}
+            if orig.get("nd") and str(orig["nd"]).strip() != str(e_nd).strip():
+                order_list = AI_ENGINE.setdefault("added_order", {}).setdefault(tab_name, [])
+                if str(orig["nd"]).strip() in order_list:
+                    order_list[order_list.index(str(orig["nd"]).strip())] = str(e_nd).strip()
 
             first_plat_data = platform_updates.get(first_row_idx) or next(iter(platform_updates.values()), None)
             combined_tg = ""
@@ -748,74 +806,121 @@ def bg_update_post(tab_name, first_row_idx, e_nd, e_ng, e_ns, final_tcsx, final_
             lsp_vals = [str(u.get('LINK_SP', '')).strip() for u in platform_updates.values() if str(u.get('LINK_SP', '')).strip()]
             consolidated_lsp = "\n".join(list(dict.fromkeys(lsp_vals)))
 
-            if "THỜI GIAN ĐĂNG BÀI" in headers:
-                cells_to_update = [
-                    gspread.Cell(first_sheet_row, 2, e_nd),
-                    gspread.Cell(first_sheet_row, 7, e_ng),
-                    gspread.Cell(first_sheet_row, 8, e_ns),
-                    gspread.Cell(first_sheet_row, 9, final_tcsx),
-                    gspread.Cell(first_sheet_row, 10, final_ldp),
-                    gspread.Cell(first_sheet_row, 11, final_td),
-                    gspread.Cell(first_sheet_row, 12, combined_tg),
-                    gspread.Cell(first_sheet_row, 13, consolidated_lsp),
-                    gspread.Cell(first_sheet_row, 14, merged_link_duyet_update),
-                ]
+            if "THỜI GIAN ĐĂNG BÀI" in headers or "THỜI GIAN ĐĂNG" in headers:
+                cells_to_update = []
+                if not orig or str(e_nd).strip() != str(orig.get("nd", "")).strip():
+                    cells_to_update.append(gspread.Cell(first_sheet_row, 2, e_nd))
+                if not orig or str(e_ng).strip() != str(orig.get("ng", "")).strip():
+                    cells_to_update.append(gspread.Cell(first_sheet_row, 7, e_ng))
+                if not orig or str(e_ns).strip() != str(orig.get("ns", "")).strip():
+                    cells_to_update.append(gspread.Cell(first_sheet_row, 8, e_ns))
+                if not orig or str(final_tcsx).strip() != str(orig.get("tcsx", "")).strip():
+                    cells_to_update.append(gspread.Cell(first_sheet_row, 9, final_tcsx))
+                if not orig or str(final_ldp).strip() != str(orig.get("ldp", "")).strip():
+                    cells_to_update.append(gspread.Cell(first_sheet_row, 10, final_ldp))
+                if not orig or str(final_td).strip() != str(orig.get("td", "")).strip():
+                    cells_to_update.append(gspread.Cell(first_sheet_row, 11, final_td))
+                if not orig or str(combined_tg).strip() != str(orig.get("tg", "")).strip():
+                    cells_to_update.append(gspread.Cell(first_sheet_row, 12, combined_tg))
+                if not orig or bool(orig.get("lsp_changed", True)):
+                    if not orig or str(consolidated_lsp).strip() != str(orig.get("lsp", "")).strip():
+                        cells_to_update.append(gspread.Cell(first_sheet_row, 13, consolidated_lsp))
+                if not orig or bool(orig.get("link_duyet_changed", True)):
+                    cells_to_update.append(gspread.Cell(first_sheet_row, 14, merged_link_duyet_update))
+
+                orig_st_map = orig.get("status_map") or {}
                 for idx, update_data in platform_updates.items():
-                    sheet_row = idx + 6
-                    cells_to_update.append(gspread.Cell(sheet_row, 5, update_data['STATUS']))
-                    if idx != first_row_idx:
-                        for c_clear in (9, 10, 11, 12, 13, 14):
-                            cells_to_update.append(gspread.Cell(sheet_row, c_clear, ""))
-                wks_today.update_cells(cells_to_update)
+                    sheet_row = int(idx) + data_start_1based
+                    if not orig or str(update_data['STATUS']) != str(orig_st_map.get(idx, "")):
+                        cells_to_update.append(gspread.Cell(sheet_row, 5, update_data['STATUS']))
+
+                if cells_to_update:
+                    wks_today.update_cells(cells_to_update, value_input_option="USER_ENTERED")
             else:
                 sort_vo_truc_so_sheet(wks_today, sort_mode="keep")
 
-            # Giữ nguyên vị trí bài hiện tại trên bảng khi lưu phê duyệt
-            sort_vo_truc_so_sheet(wks_today, sort_mode="keep")
             clear_trucso_cache()
         except Exception as e:
             logger.error(f"Lỗi cập nhật bài: {e}")
 
-def bg_quick_reschedule(tab_name, row_indices, new_time_str, new_date_str):
+def quick_reschedule_sync(tab_name, row_indices, new_time_str, new_date_str):
     with SHEET_LOCK:
-        try:
-            sh_trucso = ket_noi_sheet(LINK_VO_TRUC_SO)
-            wks_today = sh_trucso.worksheet(tab_name)
-            all_vals = wks_today.get_all_values()
-            header_idx = 3
-            for idx in range(min(10, len(all_vals))):
-                row_upper = [str(x).strip().upper() for x in all_vals[idx]]
-                if "STATUS" in row_upper or "NỘI DUNG" in row_upper:
-                    header_idx = idx
-                    break
-            headers = [str(h).strip().upper() for h in all_vals[header_idx]]
-            combined_tg = format_thoi_gian_dang(new_time_str, new_date_str)
+        sh_trucso = ket_noi_sheet(LINK_VO_TRUC_SO)
+        wks_today = sh_trucso.worksheet(tab_name)
+        hdr_vals = wks_today.get("A1:O15")
+        header_idx = _find_trucso_header_idx(hdr_vals)
+        headers = [str(h).strip().upper() for h in (hdr_vals[header_idx] if header_idx < len(hdr_vals) else [])]
+        data_start_1based = header_idx + 3
+        combined_tg = format_thoi_gian_dang(new_time_str, new_date_str)
+        top_idx = min(int(r) for r in row_indices)
 
-            if "THỜI GIAN ĐĂNG BÀI" in headers:
-                col_tg = headers.index("THỜI GIAN ĐĂNG BÀI") + 1
-                cells = []
-                for i_pos, r_idx in enumerate(row_indices):
-                    sheet_row = int(r_idx) + 6
-                    cells.append(gspread.Cell(sheet_row, col_tg, combined_tg if i_pos == 0 else ""))
-                if cells:
-                    wks_today.update_cells(cells)
-            else:
-                has_td = ("THẨM ĐỊNH" in headers)
-                col_time = (headers.index("GIỜ ĐĂNG") + 1) if "GIỜ ĐĂNG" in headers else (12 if has_td else 11)
-                col_date = (headers.index("NGÀY ĐĂNG") + 1) if "NGÀY ĐĂNG" in headers else (13 if has_td else 12)
-                cells = []
-                for r_idx in row_indices:
-                    sheet_row = int(r_idx) + 6
-                    cells.append(gspread.Cell(sheet_row, col_time, new_time_str))
-                    cells.append(gspread.Cell(sheet_row, col_date, new_date_str))
-                if cells:
-                    wks_today.update_cells(cells)
+        if "THỜI GIAN ĐĂNG BÀI" in headers or "THỜI GIAN ĐĂNG" in headers:
+            col_tg = (headers.index("THỜI GIAN ĐĂNG BÀI") if "THỜI GIAN ĐĂNG BÀI" in headers else headers.index("THỜI GIAN ĐĂNG")) + 1
+            wks_today.update_cell(top_idx + data_start_1based, col_tg, combined_tg)
+        else:
+            has_td = ("THẨM ĐỊNH" in headers)
+            col_time = (headers.index("GIỜ ĐĂNG") + 1) if "GIỜ ĐĂNG" in headers else (12 if has_td else 11)
+            col_date = (headers.index("NGÀY ĐĂNG") + 1) if "NGÀY ĐĂNG" in headers else (13 if has_td else 12)
+            cells = []
+            for r_idx in row_indices:
+                sheet_row = int(r_idx) + data_start_1based
+                cells.append(gspread.Cell(sheet_row, col_time, new_time_str))
+                cells.append(gspread.Cell(sheet_row, col_date, new_date_str))
+            if cells:
+                wks_today.update_cells(cells, value_input_option="USER_ENTERED")
+        clear_trucso_cache()
 
-            # Giữ nguyên thứ tự trên bảng, chỉ chuẩn hóa gộp ô
-            sort_vo_truc_so_sheet(wks_today, sort_mode="keep")
-            clear_trucso_cache()
-        except Exception as e:
-            logger.error(f"Lỗi đổi lịch nhanh: {e}")
+def bg_quick_reschedule(tab_name, row_indices, new_time_str, new_date_str):
+    try:
+        quick_reschedule_sync(tab_name, row_indices, new_time_str, new_date_str)
+    except Exception as e:
+        logger.error(f"Lỗi đổi lịch nhanh: {e}")
+
+def bulk_shift_schedule_sync(shift_items):
+    by_tab = {}
+    for it in shift_items:
+        by_tab.setdefault(it["tab_source"], []).append(it)
+
+    updated_count = 0
+    errors = []
+    with SHEET_LOCK:
+        sh_trucso = ket_noi_sheet(LINK_VO_TRUC_SO)
+        if not sh_trucso:
+            return 0, ["Không kết nối được Google Sheet Vỏ trực số."]
+        for tab_name, items in by_tab.items():
+            try:
+                wks = sh_trucso.worksheet(tab_name)
+                hdr_vals = wks.get("A1:O15")
+                header_idx = _find_trucso_header_idx(hdr_vals)
+                headers = [str(h).strip().upper() for h in (hdr_vals[header_idx] if header_idx < len(hdr_vals) else [])]
+                data_start_1based = header_idx + 3
+
+                cells = []
+                if "THỜI GIAN ĐĂNG BÀI" in headers or "THỜI GIAN ĐĂNG" in headers:
+                    col_tg = (headers.index("THỜI GIAN ĐĂNG BÀI") if "THỜI GIAN ĐĂNG BÀI" in headers else headers.index("THỜI GIAN ĐĂNG")) + 1
+                    for it in items:
+                        top_idx = min(int(r) for r in it["group_indices"])
+                        combined_tg = format_thoi_gian_dang(it["new_time_str"], it["new_date_str"])
+                        cells.append(gspread.Cell(top_idx + data_start_1based, col_tg, combined_tg))
+                        updated_count += 1
+                else:
+                    has_td = ("THẨM ĐỊNH" in headers)
+                    col_time = (headers.index("GIỜ ĐĂNG") + 1) if "GIỜ ĐĂNG" in headers else (12 if has_td else 11)
+                    col_date = (headers.index("NGÀY ĐĂNG") + 1) if "NGÀY ĐĂNG" in headers else (13 if has_td else 12)
+                    for it in items:
+                        for r_idx in it["group_indices"]:
+                            sheet_row = int(r_idx) + data_start_1based
+                            cells.append(gspread.Cell(sheet_row, col_time, it["new_time_str"]))
+                            cells.append(gspread.Cell(sheet_row, col_date, it["new_date_str"]))
+                        updated_count += 1
+
+                if cells:
+                    wks.update_cells(cells, value_input_option="USER_ENTERED")
+            except Exception as e:
+                errors.append(f"Tab {tab_name}: {e}")
+        clear_trucso_cache()
+    return updated_count, errors
+
 
 def bg_add_seeding(tab_name, s_nhiemvu, s_link, s_phutrach, s_kpi, s_nhansu):
     with SHEET_LOCK:
@@ -1195,57 +1300,293 @@ def _is_custom_bg_color(bg_dict):
         return False
     return True
 
+# ================= HELPER GIỮ NGUYÊN HYPERLINK, FORMULA, RICH TEXT & SMART CHIP =================
+_ALLOWED_TEXT_FORMAT_KEYS = (
+    "foregroundColor", "foregroundColorStyle", "fontFamily",
+    "fontSize", "bold", "italic", "strikethrough", "underline", "link"
+)
+
+def _extract_hyperlink_formula_parts(formula_str: str):
+    """Tách (url, label) từ công thức =HYPERLINK("url", "label")."""
+    if not formula_str:
+        return "", ""
+    m = re.match(
+        r'^\s*=\s*HYPERLINK\s*\(\s*"([^"]+)"(?:\s*[,;]\s*"([^"]*)")?\s*\)\s*$',
+        str(formula_str),
+        flags=re.IGNORECASE,
+    )
+    if m:
+        return m.group(1).strip(), (m.group(2) or "").strip()
+    return "", ""
+
+def _replace_utf16_placeholders(text: str, replacements: list) -> str:
+    """Thay thế các ký tự giữ chỗ '@' của Smart Chip theo chỉ số UTF-16 từ phải sang trái."""
+    if not text or not replacements:
+        return text
+    data = text.encode("utf-16-le")
+    for start_idx, repl in sorted(replacements, key=lambda x: x[0], reverse=True):
+        byte_pos = int(start_idx) * 2
+        if 0 <= byte_pos <= len(data) - 2 and data[byte_pos:byte_pos + 2] == b"@\x00":
+            data = data[:byte_pos] + str(repl).encode("utf-16-le") + data[byte_pos + 2:]
+    return data.decode("utf-16-le", errors="replace")
+
+def _sanitize_text_format_runs(runs):
+    clean = []
+    for run in (runs or []):
+        if not isinstance(run, dict):
+            continue
+        fmt_in = run.get("format") or {}
+        fmt_out = {}
+        for k in _ALLOWED_TEXT_FORMAT_KEYS:
+            if k not in fmt_in:
+                continue
+            if k == "link":
+                uri = (fmt_in["link"] or {}).get("uri", "")
+                if uri:
+                    fmt_out["link"] = {"uri": uri}
+            else:
+                fmt_out[k] = fmt_in[k]
+        entry = {"format": fmt_out}
+        if "startIndex" in run:
+            entry["startIndex"] = int(run["startIndex"])
+        clean.append(entry)
+    return clean
+
+def _is_writable_drive_chip(uri: str) -> bool:
+    u = str(uri or "").lower()
+    return any(dom in u for dom in ("drive.google.com", "docs.google.com", "sheets.google.com", "slides.google.com"))
+
+def _prepare_uev_and_chips(cell_dict: dict, fallback_str: str = ""):
+    """Trả về (uev, sanitized_chip_runs, sanitized_text_runs) an toàn để ghi bằng updateCells."""
+    if not cell_dict or not isinstance(cell_dict, dict):
+        return {"stringValue": str(fallback_str)}, None, None
+
+    uev_raw = cell_dict.get("userEnteredValue")
+    if not isinstance(uev_raw, dict) or not uev_raw:
+        return {"stringValue": str(fallback_str)}, None, None
+
+    # Giữ nguyên công thức (=HYPERLINK, ...), số, boolean
+    if "formulaValue" in uev_raw:
+        return {"formulaValue": uev_raw["formulaValue"]}, None, None
+    if "numberValue" in uev_raw:
+        return {"numberValue": uev_raw["numberValue"]}, None, None
+    if "boolValue" in uev_raw:
+        return {"boolValue": uev_raw["boolValue"]}, None, None
+
+    str_val = str(uev_raw.get("stringValue", fallback_str))
+    raw_chips = cell_dict.get("chipRuns")
+    raw_runs = cell_dict.get("textFormatRuns")
+
+    # Chỉ Google Drive chip mới ghi lại được dưới dạng richLinkProperties; loại khác (vd YouTube) đổi thành URL text
+    if raw_chips:
+        writable_chips = []
+        non_writable_repls = []
+        has_non_writable = False
+        for ch in raw_chips:
+            if not isinstance(ch, dict):
+                continue
+            start_idx = int(ch.get("startIndex", 0))
+            chip_obj = ch.get("chip")
+            if not chip_obj:
+                if start_idx > 0:
+                    writable_chips.append({"startIndex": start_idx})
+                continue
+            rlp = chip_obj.get("richLinkProperties")
+            pp = chip_obj.get("personProperties")
+            if rlp and rlp.get("uri"):
+                uri = rlp["uri"]
+                if _is_writable_drive_chip(uri):
+                    item = {"chip": {"richLinkProperties": {"uri": uri}}}
+                    if start_idx > 0:
+                        item["startIndex"] = start_idx
+                    writable_chips.append(item)
+                else:
+                    has_non_writable = True
+                    non_writable_repls.append((start_idx, uri))
+            elif pp and pp.get("email"):
+                item = {"chip": {"personProperties": {"email": pp["email"]}}}
+                if start_idx > 0:
+                    item["startIndex"] = start_idx
+                writable_chips.append(item)
+            else:
+                has_non_writable = True
+
+        if has_non_writable:
+            if non_writable_repls:
+                str_val = _replace_utf16_placeholders(str_val, non_writable_repls)
+            else:
+                str_val = _cell_to_text_with_urls(cell_dict)
+            return {"stringValue": str_val}, None, None
+
+        return {"stringValue": str_val}, (writable_chips or None), None
+
+    clean_runs = _sanitize_text_format_runs(raw_runs) if raw_runs else None
+    return {"stringValue": str_val}, None, (clean_runs or None)
+
+def _extract_uris_from_cell(cell_dict: dict) -> list:
+    if not cell_dict or not isinstance(cell_dict, dict):
+        return []
+    uris = []
+    uev = cell_dict.get("userEnteredValue") or {}
+    if "formulaValue" in uev:
+        f_url, _ = _extract_hyperlink_formula_parts(uev.get("formulaValue", ""))
+        if f_url:
+            uris.append(f_url)
+    hl = cell_dict.get("hyperlink")
+    if hl:
+        uris.append(str(hl).strip())
+    tf_link = ((cell_dict.get("userEnteredFormat") or {}).get("textFormat") or {}).get("link") or {}
+    if tf_link.get("uri"):
+        uris.append(str(tf_link["uri"]).strip())
+    for run in (cell_dict.get("textFormatRuns") or []):
+        uri = ((run.get("format") or {}).get("link") or {}).get("uri", "")
+        if uri:
+            uris.append(str(uri).strip())
+    for ch in (cell_dict.get("chipRuns") or []):
+        uri = ((ch.get("chip") or {}).get("richLinkProperties") or {}).get("uri", "")
+        if uri:
+            uris.append(str(uri).strip())
+    return list(dict.fromkeys([u for u in uris if u]))
+
+def _cell_to_text_with_urls(cell_dict: dict) -> str:
+    """Trích nội dung hiển thị kèm mọi URL ẩn (=HYPERLINK, Ctrl+K, Smart Chip) để Web không mất link."""
+    if not cell_dict or not isinstance(cell_dict, dict):
+        return ""
+    display = str(cell_dict.get("formattedValue", "")).strip()
+    uris = _extract_uris_from_cell(cell_dict)
+    missing_uris = [u for u in uris if u not in display]
+    if not missing_uris:
+        return display
+    if not display:
+        return "\n".join(missing_uris)
+    return display + "\n" + "\n".join(missing_uris)
+
+def _fetch_sheet_grid_cells(wks, max_col_letter="O", min_rows=300):
+    """Đọc cả giá trị hiển thị lẫn CellData gốc (formula, hyperlink, textFormatRuns, chipRuns, màu nền)."""
+    row_limit = max(min_rows, getattr(wks, "row_count", 300) or 300)
+    row_limit = min(row_limit, 1000)
+    meta = wks.spreadsheet.fetch_sheet_metadata(params={
+        "includeGridData": "true",
+        "ranges": [f"'{wks.title}'!A1:{max_col_letter}{row_limit}"],
+        "fields": (
+            "sheets.data.rowData.values("
+            "userEnteredValue,formattedValue,hyperlink,textFormatRuns,chipRuns,"
+            "userEnteredFormat(backgroundColor,backgroundColorStyle,"
+            "textFormat(link,foregroundColor,foregroundColorStyle,underline,bold,italic,strikethrough))"
+            ")"
+        ),
+    })
+    all_vals = []
+    all_cells = []
+    sheets_list = meta.get("sheets", [])
+    if sheets_list and sheets_list[0].get("data"):
+        for rd in sheets_list[0]["data"][0].get("rowData", []):
+            vals_in = rd.get("values", [])
+            row_vals = [str(c.get("formattedValue", "")) if isinstance(c, dict) else "" for c in vals_in]
+            row_cells = [c if isinstance(c, dict) else {} for c in vals_in]
+            all_vals.append(row_vals)
+            all_cells.append(row_cells)
+    # Cắt bỏ các dòng trống hoàn toàn ở cuối bảng
+    while all_vals and not any(x.strip() for x in all_vals[-1]):
+        all_vals.pop()
+        all_cells.pop()
+    return all_vals, all_cells
+
+def _build_cell_write_payload(cell_dict: dict, fallback_text: str, bg_override=None, is_stt=False, force_plain_text=False, strip_chips=False):
+    """Tạo object CellData chuẩn cho updateCells mà không mất hyperlink/màu nền."""
+    uef_out = {}
+    if bg_override and _is_custom_bg_color(bg_override):
+        if "backgroundColor" in bg_override:
+            uef_out["backgroundColor"] = bg_override["backgroundColor"]
+        if "backgroundColorStyle" in bg_override:
+            uef_out["backgroundColorStyle"] = bg_override["backgroundColorStyle"]
+
+    if is_stt:
+        s_num = str(fallback_text).strip()
+        uev = {"numberValue": int(s_num)} if s_num.isdigit() else {"stringValue": s_num}
+        return {"userEnteredValue": uev, "userEnteredFormat": uef_out}
+
+    if force_plain_text:
+        uev = {"stringValue": str(fallback_text or "")}
+        if re.fullmatch(r"https?://\S+", str(fallback_text or "").strip()):
+            uef_out["textFormat"] = {
+                "link": {"uri": str(fallback_text).strip()},
+                "underline": True,
+                "foregroundColor": {"red": 0.067, "green": 0.333, "blue": 0.8},
+            }
+        return {"userEnteredValue": uev, "userEnteredFormat": uef_out}
+
+    if strip_chips and isinstance(cell_dict, dict) and cell_dict.get("chipRuns"):
+        plain_with_urls = _cell_to_text_with_urls(cell_dict)
+        uev, chips, runs = {"stringValue": plain_with_urls}, None, None
+    else:
+        uev, chips, runs = _prepare_uev_and_chips(cell_dict, fallback_text)
+
+    # Giữ lại định dạng hyperlink toàn ô / in đậm / màu chữ
+    orig_tf = ((cell_dict or {}).get("userEnteredFormat") or {}).get("textFormat") or {}
+    tf_out = {}
+    for k in ("foregroundColor", "foregroundColorStyle", "underline", "bold", "italic", "strikethrough"):
+        if k in orig_tf:
+            tf_out[k] = orig_tf[k]
+    orig_link = (orig_tf.get("link") or {}).get("uri")
+    if not orig_link and isinstance(cell_dict, dict):
+        hl = cell_dict.get("hyperlink")
+        if hl and not chips and not runs and "formulaValue" not in uev:
+            if re.fullmatch(r"https?://\S+", str(fallback_text or "").strip()) or str(hl).strip() == str(fallback_text or "").strip():
+                orig_link = str(hl).strip()
+            elif str(fallback_text or "").strip():
+                orig_link = str(hl).strip()
+    if orig_link and "formulaValue" not in uev and not chips:
+        tf_out["link"] = {"uri": orig_link}
+    if tf_out:
+        uef_out["textFormat"] = tf_out
+
+    payload = {"userEnteredValue": uev, "userEnteredFormat": uef_out}
+    if chips:
+        payload["chipRuns"] = chips
+    elif runs and "stringValue" in uev:
+        payload["textFormatRuns"] = runs
+    return payload
+
 def sort_vo_truc_so_sheet(wks, sort_mode="time"):
-    all_rows = wks.get_all_values()
+    try:
+        all_rows, all_cell_dicts = _fetch_sheet_grid_cells(wks, max_col_letter="O", min_rows=300)
+    except Exception as e:
+        logger.error(f"Lỗi fetch_sheet_metadata khi sắp xếp: {e}")
+        all_rows = wks.get_all_values()
+        all_cell_dicts = [[{} for _ in range(15)] for _ in all_rows]
+
     if len(all_rows) <= 5:
         return
 
-    # Đọc toàn bộ màu nền (backgroundColor) do LĐP/TCSX bôi tay trên Sheet
     all_colors = []
-    try:
-        meta = wks.spreadsheet.fetch_sheet_metadata(params={
-            "includeGridData": "true",
-            "ranges": [f"'{wks.title}'!A1:O{max(300, len(all_rows) + 10)}"],
-            "fields": "sheets.data.rowData.values.userEnteredFormat(backgroundColor,backgroundColorStyle)"
-        })
-        sheets_list = meta.get("sheets", [])
-        if sheets_list:
-            data_list = sheets_list[0].get("data", [])
-            if data_list:
-                for rd in data_list[0].get("rowData", []):
-                    row_bgs = []
-                    for cell in rd.get("values", []):
-                        uef = cell.get("userEnteredFormat", {})
-                        bg_candidate = {} # <--- Đã xóa khoảng trắng
-                        if "backgroundColor" in uef:
-                            bg_candidate["backgroundColor"] = uef["backgroundColor"]
-                        if "backgroundColorStyle" in uef:
-                            bg_candidate["backgroundColorStyle"] = uef["backgroundColorStyle"]
-                        row_bgs.append(bg_candidate if _is_custom_bg_color(bg_candidate) else None)
-                    all_colors.append(row_bgs)
-    except Exception as e:
-        logger.error(f"Lỗi đọc màu nền khi sắp xếp: {e}")
+    for row_cd in all_cell_dicts:
+        row_bgs = []
+        for cell in row_cd:
+            uef = cell.get("userEnteredFormat", {}) if isinstance(cell, dict) else {}
+            bg_candidate = {}
+            if "backgroundColor" in uef:
+                bg_candidate["backgroundColor"] = uef["backgroundColor"]
+            if "backgroundColorStyle" in uef:
+                bg_candidate["backgroundColorStyle"] = uef["backgroundColorStyle"]
+            row_bgs.append(bg_candidate if _is_custom_bg_color(bg_candidate) else None)
+        all_colors.append(row_bgs)
 
     while len(all_colors) < len(all_rows):
         all_colors.append([None] * 15)
+    while len(all_cell_dicts) < len(all_rows):
+        all_cell_dicts.append([{} for _ in range(15)])
 
     try:
         fallback_tab_date = datetime.strptime(wks.title.strip(), "%d/%m/%Y").date()
     except Exception:
         fallback_tab_date = get_vn_today()
 
-    header_idx = 3
-    for idx in range(min(10, len(all_rows))):
-        row_upper = [str(x).strip().upper() for x in all_rows[idx]]
-        if "STATUS" in row_upper or "NỘI DUNG" in row_upper:
-            header_idx = idx
-            break
-
+    header_idx = _find_trucso_header_idx(all_rows)
     headers_upper = [str(x).strip().upper() for x in all_rows[header_idx]]
     has_tham_dinh = ("THẨM ĐỊNH" in headers_upper)
     has_combined_tg = ("THỜI GIAN ĐĂNG BÀI" in headers_upper or "THỜI GIAN ĐĂNG" in headers_upper)
 
-    # Nếu Header trên Sheet chưa phải chuẩn 14 cột mới (có THẨM ĐỊNH + THỜI GIAN ĐĂNG BÀI), tự động chuẩn hóa Header
     if not (has_tham_dinh and has_combined_tg):
         try:
             hdr_cells = []
@@ -1256,27 +1597,12 @@ def sort_vo_truc_so_sheet(wks, sort_mode="time"):
                 hdr_cells.append(gspread.Cell(header_idx + 1, 15, ""))
                 hdr_cells.append(gspread.Cell(header_idx + 2, 15, ""))
             wks.update_cells(hdr_cells)
-
             hdr_reqs = [
-                {
-                    "unmergeCells": {
-                        "range": {"sheetId": wks.id, "startRowIndex": 0, "endRowIndex": header_idx + 2, "startColumnIndex": 0, "endColumnIndex": 15}
-                    }
-                },
-                {
-                    "mergeCells": {
-                        "range": {"sheetId": wks.id, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": 14},
-                        "mergeType": "MERGE_ALL"
-                    }
-                }
+                {"unmergeCells": {"range": {"sheetId": wks.id, "startRowIndex": 0, "endRowIndex": header_idx + 2, "startColumnIndex": 0, "endColumnIndex": 15}}},
+                {"mergeCells": {"range": {"sheetId": wks.id, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": 14}, "mergeType": "MERGE_ALL"}},
             ]
             for c_i in range(14):
-                hdr_reqs.append({
-                    "mergeCells": {
-                        "range": {"sheetId": wks.id, "startRowIndex": header_idx, "endRowIndex": header_idx + 2, "startColumnIndex": c_i, "endColumnIndex": c_i + 1},
-                        "mergeType": "MERGE_ALL"
-                    }
-                })
+                hdr_reqs.append({"mergeCells": {"range": {"sheetId": wks.id, "startRowIndex": header_idx, "endRowIndex": header_idx + 2, "startColumnIndex": c_i, "endColumnIndex": c_i + 1}, "mergeType": "MERGE_ALL"}})
             hdr_reqs.append({
                 "repeatCell": {
                     "range": {"sheetId": wks.id, "startRowIndex": header_idx, "endRowIndex": header_idx + 2, "startColumnIndex": 0, "endColumnIndex": 14},
@@ -1284,13 +1610,8 @@ def sort_vo_truc_so_sheet(wks, sort_mode="time"):
                         "userEnteredFormat": {
                             "backgroundColor": {"red": 0.9, "green": 0.9, "blue": 0.9},
                             "textFormat": {"bold": True, "fontFamily": "Times New Roman"},
-                            "horizontalAlignment": "CENTER",
-                            "verticalAlignment": "MIDDLE",
-                            "wrapStrategy": "WRAP",
-                            "borders": {
-                                "top": {"style": "SOLID"}, "bottom": {"style": "SOLID"},
-                                "left": {"style": "SOLID"}, "right": {"style": "SOLID"}
-                            }
+                            "horizontalAlignment": "CENTER", "verticalAlignment": "MIDDLE", "wrapStrategy": "WRAP",
+                            "borders": {"top": {"style": "SOLID"}, "bottom": {"style": "SOLID"}, "left": {"style": "SOLID"}, "right": {"style": "SOLID"}}
                         }
                     },
                     "fields": "userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy,borders)"
@@ -1316,6 +1637,7 @@ def sort_vo_truc_so_sheet(wks, sort_mode="time"):
 
     main_slice = all_rows[start_data_idx:split_row_idx]
     main_colors = all_colors[start_data_idx:split_row_idx]
+    main_cells = all_cell_dicts[start_data_idx:split_row_idx]
     total_main_slots = len(main_slice)
     if total_main_slots == 0:
         return
@@ -1324,55 +1646,81 @@ def sort_vo_truc_so_sheet(wks, sort_mode="time"):
     current_group = None
     for idx_slice, raw_r in enumerate(main_slice):
         raw_c = main_colors[idx_slice] if idx_slice < len(main_colors) else [None] * 15
+        raw_cd = main_cells[idx_slice] if idx_slice < len(main_cells) else [{} for _ in range(15)]
 
         if has_tham_dinh and has_combined_tg:
             r_14 = [str(raw_r[c]).strip() if c < len(raw_r) else "" for c in range(14)]
             c_14 = [raw_c[c] if c < len(raw_c) else None for c in range(14)]
+            cd_14 = [raw_cd[c] if c < len(raw_cd) else {} for c in range(14)]
             if r_14[11]:
                 r_14[11] = format_thoi_gian_dang(r_14[11], None, fallback_tab_date)
+                cd_14[11] = {}
         elif has_tham_dinh and not has_combined_tg:
             r_15 = [str(raw_r[c]).strip() if c < len(raw_r) else "" for c in range(15)]
             c_15 = [raw_c[c] if c < len(raw_c) else None for c in range(15)]
+            cd_15 = [raw_cd[c] if c < len(raw_cd) else {} for c in range(15)]
             tg_str = format_thoi_gian_dang(r_15[11], r_15[12], fallback_tab_date)
             r_14 = r_15[:11] + [tg_str, r_15[13], r_15[14]]
             c_14 = c_15[:11] + [c_15[11] or c_15[12], c_15[13], c_15[14]]
+            cd_14 = cd_15[:11] + [{}, cd_15[13], cd_15[14]]
         else:
             r_old = [str(raw_r[c]).strip() if c < len(raw_r) else "" for c in range(14)]
             c_old = [raw_c[c] if c < len(raw_c) else None for c in range(14)]
+            cd_old = [raw_cd[c] if c < len(raw_cd) else {} for c in range(14)]
             tg_str = format_thoi_gian_dang(r_old[10], r_old[11], fallback_tab_date)
             r_14 = r_old[:10] + ["", tg_str, r_old[12], r_old[13]]
             c_14 = c_old[:10] + [None, c_old[10] or c_old[11], c_old[12], c_old[13]]
+            cd_14 = cd_old[:10] + [{}, {}, cd_old[12], cd_old[13]]
 
-        is_non_empty = any(r_14[c] != "" for c in range(1, 14))
-        if not is_non_empty:
+        if not any(r_14[c] != "" or _extract_uris_from_cell(cd_14[c]) for c in range(1, 14)):
             continue
         if r_14[1] != "" or current_group is None:
-            current_group = {"rows": [r_14], "colors": [c_14]}
+            current_group = {"rows": [r_14], "colors": [c_14], "cells": [cd_14]}
             groups.append(current_group)
         else:
             current_group["rows"].append(r_14)
             current_group["colors"].append(c_14)
+            current_group["cells"].append(cd_14)
 
     if not groups:
         return
 
-    # Gộp tất cả các cột thông tin chung của đầu tin và đồng bộ màu nền của các ô gộp
     cols_to_merge = [1, 5, 6, 7, 8, 9, 10, 11, 12, 13]
     for grp in groups:
         g_rows = grp["rows"]
         g_colors = grp["colors"]
+        g_cells = grp["cells"]
         for c_idx in cols_to_merge:
-            vals = [row[c_idx] for row in g_rows if row[c_idx]]
-            if c_idx in (8, 9, 10, 12):
-                uniq_vals = list(dict.fromkeys(vals))
-                consolidated = "\n".join(uniq_vals)
+            non_empty_indices = [
+                k for k in range(len(g_rows))
+                if g_rows[k][c_idx] or _extract_uris_from_cell(g_cells[k][c_idx])
+            ]
+            if len(non_empty_indices) == 1:
+                src_k = non_empty_indices[0]
+                g_rows[0][c_idx] = g_rows[src_k][c_idx]
+                g_cells[0][c_idx] = g_cells[src_k][c_idx]
+            elif len(non_empty_indices) > 1:
+                if c_idx in (8, 9, 10, 12):
+                    raw_with_urls = [_cell_to_text_with_urls(g_cells[k][c_idx]) or g_rows[k][c_idx] for k in non_empty_indices]
+                    uniq_raw = list(dict.fromkeys([x for x in raw_with_urls if x]))
+                    if len(uniq_raw) == 1:
+                        g_rows[0][c_idx] = g_rows[non_empty_indices[0]][c_idx]
+                        g_cells[0][c_idx] = g_cells[non_empty_indices[0]][c_idx]
+                    else:
+                        g_rows[0][c_idx] = "\n".join(uniq_raw)
+                        g_cells[0][c_idx] = {}
+                else:
+                    src_k = non_empty_indices[0]
+                    g_rows[0][c_idx] = g_rows[src_k][c_idx]
+                    g_cells[0][c_idx] = g_cells[src_k][c_idx]
             else:
-                consolidated = vals[0] if vals else ""
-            g_rows[0][c_idx] = consolidated
+                g_rows[0][c_idx] = ""
+                g_cells[0][c_idx] = {}
+
             for k in range(1, len(g_rows)):
                 g_rows[k][c_idx] = ""
+                g_cells[k][c_idx] = {}
 
-            # Nếu bất kỳ dòng nào trong nhóm bài viết được bôi màu ở cột gộp này thì giữ nguyên màu đó cho cả khối gộp
             custom_bgs = [c_row[c_idx] for c_row in g_colors if _is_custom_bg_color(c_row[c_idx])]
             chosen_bg = custom_bgs[0] if custom_bgs else None
             for k in range(len(g_colors)):
@@ -1381,10 +1729,11 @@ def sort_vo_truc_so_sheet(wks, sort_mode="time"):
         fb_dinh_dang = next((row[2] for row in g_rows if row[2]), "")
         fb_status = next((row[4] for row in g_rows if row[4]), "")
         for row in g_rows:
-            if not row[2] and fb_dinh_dang: row[2] = fb_dinh_dang
-            if not row[4] and fb_status: row[4] = fb_status
+            if not row[2] and fb_dinh_dang:
+                row[2] = fb_dinh_dang
+            if not row[4] and fb_status:
+                row[4] = fb_status
 
-    # Đọc và đồng bộ danh sách Thứ tự thêm bài vào vỏ
     tab_key = wks.title.strip()
     added_map = AI_ENGINE.setdefault("added_order", {})
     order_list = list(added_map.get(tab_key, []))
@@ -1421,32 +1770,18 @@ def sort_vo_truc_so_sheet(wks, sort_mode="time"):
 
     def _group_sort_key(grp):
         first_r = grp["rows"][0]
-        title = first_r[1]
-        dinh_dang = first_r[2]
-        source = first_r[6]
-        nhansu = first_r[7]
-        tg_str = first_r[11]
-
+        title, dinh_dang, source, nhansu, tg_str = first_r[1], first_r[2], first_r[6], first_r[7], first_r[11]
         plats = [_canonical_platform(row[3]) for row in grp["rows"] if row[3]]
         is_webapp_only = bool(plats) and all(p in ("Web", "App") for p in plats)
         is_cm = _is_chuyen_muc_post(title, source, dinh_dang)
-
-        if not is_webapp_only:
-            tier = 0
-        elif not is_cm:
-            tier = 1
-        else:
-            tier = 2
+        tier = 0 if not is_webapp_only else (1 if not is_cm else 2)
 
         t_obj = _parse_post_time(tg_str)
         d_obj = _parse_post_date(tg_str, fallback_tab_date)
         if t_obj is not None:
-            has_no_time = 0
-            sort_date, sort_time = d_obj, t_obj
+            has_no_time, sort_date, sort_time = 0, d_obj, t_obj
         else:
-            has_no_time = 1
-            sort_date = d_obj
-            sort_time = dt_time(23, 59, 59)
+            has_no_time, sort_date, sort_time = 1, d_obj, dt_time(23, 59, 59)
 
         title_k = _abc_sort_key(title)
         src_k = _abc_sort_key(source)
@@ -1473,23 +1808,18 @@ def sort_vo_truc_so_sheet(wks, sort_mode="time"):
     else:
         sorted_groups = sorted(groups, key=_group_sort_key)
 
-    sorted_rows = []
-    sorted_colors = []
-    merge_spans = []
+    sorted_rows, sorted_colors, sorted_cells, merge_spans = [], [], [], []
     curr_row_0 = start_data_idx
     curr_stt = 1
-
     for grp in sorted_groups:
-        g_rows = grp["rows"]
-        g_colors = grp["colors"]
-        grp_len = len(g_rows)
-        for idx_in_grp in range(grp_len):
-            r = g_rows[idx_in_grp]
-            c = g_colors[idx_in_grp]
+        grp_len = len(grp["rows"])
+        for k in range(grp_len):
+            r = grp["rows"][k]
             r[0] = str(curr_stt)
             curr_stt += 1
             sorted_rows.append(r)
-            sorted_colors.append(c)
+            sorted_colors.append(grp["colors"][k])
+            sorted_cells.append(grp["cells"][k])
         if grp_len > 1:
             merge_spans.append((curr_row_0, curr_row_0 + grp_len))
         curr_row_0 += grp_len
@@ -1498,119 +1828,94 @@ def sort_vo_truc_so_sheet(wks, sort_mode="time"):
     while len(sorted_rows) < total_main_slots:
         sorted_rows.append([""] * 14)
         sorted_colors.append([None] * 14)
+        sorted_cells.append([{} for _ in range(14)])
 
-    # 1. Hủy gộp ô cũ trước khi ghi dữ liệu mới
-    unmerge_req = {
-        "unmergeCells": {
-            "range": {
-                "sheetId": wks.id,
-                "startRowIndex": start_data_idx,
-                "endRowIndex": start_data_idx + total_main_slots,
-                "startColumnIndex": 0,
-                "endColumnIndex": 15
+    wks.spreadsheet.batch_update({
+        "requests": [{
+            "unmergeCells": {
+                "range": {"sheetId": wks.id, "startRowIndex": start_data_idx, "endRowIndex": start_data_idx + total_main_slots, "startColumnIndex": 0, "endColumnIndex": 15}
             }
-        }
-    }
-    wks.spreadsheet.batch_update({"requests": [unmerge_req]})
+        }]
+    })
 
-    # 2. Ghi toàn bộ dữ liệu 14 cột
-    cells_to_write = []
-    cols_write_cnt = 15 if (has_tham_dinh and not has_combined_tg) else 14
-    for r_offset, row_vals in enumerate(sorted_rows):
-        sheet_r = start_data_idx + 1 + r_offset
-        for c_offset in range(cols_write_cnt):
-            val = row_vals[c_offset] if c_offset < 14 and c_offset < len(row_vals) else ""
-            cells_to_write.append(gspread.Cell(sheet_r, c_offset + 1, val))
-    if cells_to_write:
-        wks.update_cells(cells_to_write, value_input_option="USER_ENTERED")
+    def _make_update_rows(strip_chips=False):
+        payload_rows = []
+        for r_off in range(len(sorted_rows)):
+            r_vals = sorted_rows[r_off]
+            r_cols = sorted_colors[r_off]
+            r_cds = sorted_cells[r_off]
+            cell_objs = []
+            for c_off in range(14):
+                cell_objs.append(_build_cell_write_payload(
+                    r_cds[c_off], r_vals[c_off],
+                    bg_override=r_cols[c_off],
+                    is_stt=(c_off == 0),
+                    force_plain_text=(c_off == 11),
+                    strip_chips=strip_chips,
+                ))
+            payload_rows.append({"values": cell_objs})
+        return payload_rows
 
-    # 3. Kẻ khung, di chuyển màu nền (backgroundColor) đi theo đúng bài viết và Gộp ô
+    update_fields = (
+        "userEnteredValue,textFormatRuns,chipRuns,"
+        "userEnteredFormat(backgroundColor,backgroundColorStyle,"
+        "textFormat.link,textFormat.foregroundColor,textFormat.foregroundColorStyle,"
+        "textFormat.underline,textFormat.bold,textFormat.italic,textFormat.strikethrough)"
+    )
+    try:
+        wks.spreadsheet.batch_update({
+            "requests": [{
+                "updateCells": {
+                    "range": {"sheetId": wks.id, "startRowIndex": start_data_idx, "endRowIndex": start_data_idx + len(sorted_rows), "startColumnIndex": 0, "endColumnIndex": 14},
+                    "rows": _make_update_rows(strip_chips=False),
+                    "fields": update_fields,
+                }
+            }]
+        })
+    except Exception as chip_err:
+        logger.warning(f"Fallback bỏ chipRuns khi sắp xếp (vẫn giữ URL): {chip_err}")
+        wks.spreadsheet.batch_update({
+            "requests": [{
+                "updateCells": {
+                    "range": {"sheetId": wks.id, "startRowIndex": start_data_idx, "endRowIndex": start_data_idx + len(sorted_rows), "startColumnIndex": 0, "endColumnIndex": 14},
+                    "rows": _make_update_rows(strip_chips=True),
+                    "fields": update_fields,
+                }
+            }]
+        })
+
     post_requests = []
     if n_active_rows > 0:
         post_requests.append({
             "repeatCell": {
-                "range": {
-                    "sheetId": wks.id,
-                    "startRowIndex": start_data_idx,
-                    "endRowIndex": start_data_idx + n_active_rows,
-                    "startColumnIndex": 0,
-                    "endColumnIndex": 14
-                },
+                "range": {"sheetId": wks.id, "startRowIndex": start_data_idx, "endRowIndex": start_data_idx + n_active_rows, "startColumnIndex": 0, "endColumnIndex": 14},
                 "cell": {
                     "userEnteredFormat": {
                         "wrapStrategy": "WRAP",
                         "verticalAlignment": "MIDDLE",
                         "textFormat": {"fontFamily": "Times New Roman"},
-                        "borders": {
-                            "top": {"style": "SOLID"},
-                            "bottom": {"style": "SOLID"},
-                            "left": {"style": "SOLID"},
-                            "right": {"style": "SOLID"}
-                        }
+                        "borders": {"top": {"style": "SOLID"}, "bottom": {"style": "SOLID"}, "left": {"style": "SOLID"}, "right": {"style": "SOLID"}}
                     }
                 },
-                "fields": "userEnteredFormat(wrapStrategy,verticalAlignment,textFormat,borders)"
+                "fields": "userEnteredFormat(wrapStrategy,verticalAlignment,textFormat.fontFamily,borders)"
             }
         })
         for center_col in (0, 11):
             post_requests.append({
                 "repeatCell": {
-                    "range": {
-                        "sheetId": wks.id,
-                        "startRowIndex": start_data_idx,
-                        "endRowIndex": start_data_idx + n_active_rows,
-                        "startColumnIndex": center_col,
-                        "endColumnIndex": center_col + 1
-                    },
+                    "range": {"sheetId": wks.id, "startRowIndex": start_data_idx, "endRowIndex": start_data_idx + n_active_rows, "startColumnIndex": center_col, "endColumnIndex": center_col + 1},
                     "cell": {"userEnteredFormat": {"horizontalAlignment": "CENTER"}},
-                    "fields": "userEnteredFormat(horizontalAlignment)"
+                    "fields": "userEnteredFormat.horizontalAlignment"
                 }
             })
-
-    # Cập nhật lại đúng màu nền (Vàng/Đỏ/Xanh lá...) theo vị trí mới của từng dòng sau khi sắp xếp
-    bg_rows_payload = []
-    for r_offset in range(len(sorted_rows)):
-        c_row = sorted_colors[r_offset] if r_offset < len(sorted_colors) else [None] * 14
-        row_cell_values = []
-        for c_offset in range(14):
-            bg_info = c_row[c_offset] if c_offset < len(c_row) else None
-            if bg_info and _is_custom_bg_color(bg_info):
-                row_cell_values.append({"userEnteredFormat": bg_info})
-            else:
-                row_cell_values.append({"userEnteredFormat": {}})
-        bg_rows_payload.append({"values": row_cell_values})
-
-    if bg_rows_payload:
-        post_requests.append({
-            "updateCells": {
-                "range": {
-                    "sheetId": wks.id,
-                    "startRowIndex": start_data_idx,
-                    "endRowIndex": start_data_idx + len(bg_rows_payload),
-                    "startColumnIndex": 0,
-                    "endColumnIndex": 14
-                },
-                "rows": bg_rows_payload,
-                "fields": "userEnteredFormat(backgroundColor,backgroundColorStyle)"
-            }
-        })
-
-    if n_active_rows > 0:
         for r_start, r_end in merge_spans:
             for col_idx in cols_to_merge:
                 post_requests.append({
                     "mergeCells": {
-                        "range": {
-                            "sheetId": wks.id,
-                            "startRowIndex": r_start,
-                            "endRowIndex": r_end,
-                            "startColumnIndex": col_idx,
-                            "endColumnIndex": col_idx + 1
-                        },
+                        "range": {"sheetId": wks.id, "startRowIndex": r_start, "endRowIndex": r_end, "startColumnIndex": col_idx, "endColumnIndex": col_idx + 1},
                         "mergeType": "MERGE_ALL"
                     }
                 })
-
     if post_requests:
         wks.spreadsheet.batch_update({"requests": post_requests})
     
@@ -1718,37 +2023,56 @@ def _fetch_vo_truc_so_cached(tab_name):
         wks = sh.worksheet(tab_name)
     except gspread.exceptions.WorksheetNotFound:
         return False, pd.DataFrame(columns=CONTENT_HEADER), [], []
-        
-    data = wks.get_all_values()
+
+    try:
+        data, cell_dicts = _fetch_sheet_grid_cells(wks, max_col_letter="P", min_rows=300)
+    except Exception:
+        data = wks.get_all_values()
+        cell_dicts = None
+
     r_roles = (data[1] + [""] * 8)[:8] if len(data) > 1 else [""] * 8
     roster_names = (data[2] + [""] * 8)[:8] if len(data) > 2 else [""] * 8
-    
-    if len(data) > 5: 
-        header_idx = 3
-        for idx in range(min(10, len(data))):
-            row_upper = [str(x).strip().upper() for x in data[idx]]
-            if "STATUS" in row_upper or "NỘI DUNG" in row_upper:
-                header_idx = idx
-                break
-        
+
+    if len(data) > 5:
+        header_idx = _find_trucso_header_idx(data)
         headers = [str(h).strip().upper() for h in data[header_idx]]
         clean_data = []
-        
         start_data_idx = header_idx + 2
-        if start_data_idx >= len(data): start_data_idx = 5
-        
+        if start_data_idx >= len(data):
+            start_data_idx = 5
+
         has_td_in_sheet = ("THẨM ĐỊNH" in headers)
         has_combined_tg = ("THỜI GIAN ĐĂNG BÀI" in headers or "THỜI GIAN ĐĂNG" in headers)
-        for row in data[start_data_idx:]:
-            r_pad = [str(row[c]).strip() if c < len(row) else "" for c in range(16)]
+
+        def _get_cell_val(row_offset, col_idx, preserve_urls=False):
+            r_list = data[row_offset]
+            base_val = str(r_list[col_idx]).strip() if col_idx < len(r_list) else ""
+            if preserve_urls and cell_dicts and row_offset < len(cell_dicts):
+                cd_row = cell_dicts[row_offset]
+                if col_idx < len(cd_row):
+                    rich_val = _cell_to_text_with_urls(cd_row[col_idx]).strip()
+                    if rich_val:
+                        return rich_val
+            return base_val
+
+        for r_off in range(start_data_idx, len(data)):
             if has_td_in_sheet and has_combined_tg:
-                clean_row = r_pad[:14]
+                clean_row = [
+                    _get_cell_val(r_off, c, preserve_urls=(c in (12, 13)))
+                    for c in range(14)
+                ]
             elif has_td_in_sheet and not has_combined_tg:
-                tg_val = format_thoi_gian_dang(r_pad[11], r_pad[12])
-                clean_row = r_pad[:11] + [tg_val, r_pad[13], r_pad[14]]
+                tg_val = format_thoi_gian_dang(_get_cell_val(r_off, 11), _get_cell_val(r_off, 12))
+                clean_row = (
+                    [_get_cell_val(r_off, c) for c in range(11)]
+                    + [tg_val, _get_cell_val(r_off, 13, True), _get_cell_val(r_off, 14, True)]
+                )
             else:
-                tg_val = format_thoi_gian_dang(r_pad[10], r_pad[11])
-                clean_row = r_pad[:10] + ["", tg_val, r_pad[12], r_pad[13]]
+                tg_val = format_thoi_gian_dang(_get_cell_val(r_off, 10), _get_cell_val(r_off, 11))
+                clean_row = (
+                    [_get_cell_val(r_off, c) for c in range(10)]
+                    + ["", tg_val, _get_cell_val(r_off, 12, True), _get_cell_val(r_off, 13, True)]
+                )
             clean_data.append(clean_row)
         df = pd.DataFrame(clean_data, columns=CONTENT_HEADER)
     else:
@@ -2656,7 +2980,124 @@ def render_meta_planner_section(default_date, current_trucso_tab, list_nv, key_p
                 st.error("⚠️ **PHÁT HIỆN BÀI ĐĂNG TRÙNG HOẶC QUÁ SÁT GIỜ (< 30 PHÚT):**")
                 for msg in conflict_messages[:8]:
                     st.markdown(f"- {msg}")
+# === CÔNG CỤ ĐẨY GIỜ HÀNG LOẠT (+30P / +1H / +1H30 / -30P) ===
+        if scheduled_posts:
+            with st.expander("⏩ ĐẨY GIỜ HÀNG LOẠT (Khi sếp duyệt muộn: +30p / +1h / +1h30)", expanded=False):
+                # Gom theo từng đầu bài duy nhất (tránh đẩy trùng 4 lần nếu 1 bài đăng 4 nền tảng)
+                unique_sched_groups = {}
+                for p in scheduled_posts:
+                    g_key = (p["tab_source"], min(p["group_indices"]))
+                    if g_key not in unique_sched_groups:
+                        unique_sched_groups[g_key] = {
+                            "tab_source": p["tab_source"],
+                            "group_indices": list(p["group_indices"]),
+                            "title": p["title"],
+                            "post_date": p["post_date"],
+                            "post_time": p["post_time"],
+                            "post_time_str": p["post_time_str"],
+                            "smart_status": p["smart_status"],
+                            "status": p["status"],
+                            "platforms": [p["platform"]],
+                        }
+                    else:
+                        if p["platform"] not in unique_sched_groups[g_key]["platforms"]:
+                            unique_sched_groups[g_key]["platforms"].append(p["platform"])
 
+                sorted_groups_day = sorted(
+                    unique_sched_groups.values(),
+                    key=lambda x: (x["post_time"].hour * 60 + x["post_time"].minute, x["title"])
+                )
+                done_kw_shift = ("đã đăng", "posted", "scheduled", "hủy", "huy")
+                time_choices = sorted(list({g["post_time_str"] for g in sorted_groups_day}))
+
+                def _is_done_group(g):
+                    combined = f"{g['smart_status']} {g['status']}".lower()
+                    return any(k in combined for k in done_kw_shift)
+
+                # Mặc định chọn mốc giờ của bài chưa đăng sớm nhất trong ngày
+                first_pending_t = next((g["post_time_str"] for g in sorted_groups_day if not _is_done_group(g)), time_choices[0])
+
+                sb1, sb2, sb3 = st.columns([1.3, 1.3, 1.8])
+                with sb1:
+                    start_cutoff_str = st.selectbox(
+                        "Đẩy từ mốc giờ (≥):",
+                        options=time_choices,
+                        index=time_choices.index(first_pending_t),
+                        key=f"{key_prefix}_bulk_start",
+                    )
+                with sb2:
+                    end_opts = ["Hết ngày (tất cả phía sau)"] + [t for t in time_choices if t >= start_cutoff_str]
+                    end_cutoff_str = st.selectbox(
+                        "Đến mốc giờ (≤):",
+                        options=end_opts,
+                        index=0,
+                        key=f"{key_prefix}_bulk_end",
+                    )
+                with sb3:
+                    st.markdown("<div style='margin-top:26px;'></div>", unsafe_allow_html=True)
+                    skip_done = st.checkbox(
+                        "Bỏ qua bài Đã đăng / Posted / Scheduled / Hủy",
+                        value=True,
+                        key=f"{key_prefix}_bulk_skip_done",
+                    )
+
+                start_min = int(start_cutoff_str[:2]) * 60 + int(start_cutoff_str[3:5])
+                end_min = 24 * 60 if end_cutoff_str.startswith("Hết ngày") else (int(end_cutoff_str[:2]) * 60 + int(end_cutoff_str[3:5]))
+
+                target_groups = []
+                for g in sorted_groups_day:
+                    g_min = g["post_time"].hour * 60 + g["post_time"].minute
+                    if g_min < start_min or g_min > end_min:
+                        continue
+                    if skip_done and _is_done_group(g):
+                        continue
+                    target_groups.append(g)
+
+                if not target_groups:
+                    st.info("Không có bài viết nào phù hợp với mốc giờ và bộ lọc hiện tại.")
+                else:
+                    preview_df = pd.DataFrame([
+                        {
+                            "Giờ hiện tại": g["post_time_str"],
+                            "Nếu +30p": (datetime.combine(g["post_date"], g["post_time"]) + timedelta(minutes=30)).strftime("%H:%M (%d/%m)"),
+                            "Nếu +1h": (datetime.combine(g["post_date"], g["post_time"]) + timedelta(minutes=60)).strftime("%H:%M (%d/%m)"),
+                            "Nếu +1h30": (datetime.combine(g["post_date"], g["post_time"]) + timedelta(minutes=90)).strftime("%H:%M (%d/%m)"),
+                            "Bài viết": g["title"][:60],
+                            "Trạng thái": g["smart_status"],
+                        }
+                        for g in target_groups
+                    ])
+                    st.caption(f"Sẽ áp dụng cho **{len(target_groups)} đầu bài** (tự động đồng bộ cột *THỜI GIAN ĐĂNG BÀI*, giữ nguyên mọi hyperlink):")
+                    st.dataframe(preview_df, use_container_width=True, hide_index=True)
+
+                    def _run_bulk_shift(delta_mins, label_txt):
+                        shift_payload = []
+                        for g in target_groups:
+                            new_dt = datetime.combine(g["post_date"], g["post_time"]) + timedelta(minutes=delta_mins)
+                            shift_payload.append({
+                                "tab_source": g["tab_source"],
+                                "group_indices": g["group_indices"],
+                                "new_time_str": new_dt.strftime("%H:%M:%S"),
+                                "new_date_str": new_dt.strftime("%d/%m/%Y"),
+                            })
+                        with st.spinner(f"⏳ Đang {label_txt.lower()} cho {len(shift_payload)} đầu bài..."):
+                            cnt, errs = bulk_shift_schedule_sync(shift_payload)
+                        if errs:
+                            st.error("Có lỗi ở một số tab: " + " | ".join(errs))
+                        else:
+                            st.success(f"✅ Đã {label_txt.lower()} thành công cho {cnt} đầu bài!")
+                            time.sleep(0.4)
+                            st.rerun()
+
+                    bb1, bb2, bb3, bb4 = st.columns(4)
+                    if bb1.button("⏩ Lùi +30 phút", key=f"{key_prefix}_sh_30", use_container_width=True):
+                        _run_bulk_shift(30, "Lùi +30 phút")
+                    if bb2.button("⏩ Lùi +1 tiếng", key=f"{key_prefix}_sh_60", type="primary", use_container_width=True):
+                        _run_bulk_shift(60, "Lùi +1 tiếng")
+                    if bb3.button("⏩ Lùi +1 tiếng 30", key=f"{key_prefix}_sh_90", use_container_width=True):
+                        _run_bulk_shift(90, "Lùi +1 tiếng 30")
+                    if bb4.button("⏪ Kéo sớm -30 phút", key=f"{key_prefix}_sh_m30", use_container_width=True):
+                        _run_bulk_shift(-30, "Kéo sớm -30 phút")
         # Xây dựng danh sách 48 block 30 phút trong ngày
         all_slots = []
         for h in range(24):
@@ -2772,69 +3213,32 @@ def render_meta_planner_section(default_date, current_trucso_tab, list_nv, key_p
 
         # Công cụ Đổi / Xếp giờ đăng nhanh ngay dưới Timeline
         if posts_day:
-            with st.expander("⚡ ĐỔI NHANH GIỜ ĐĂNG / NGÀY ĐĂNG TRỰC TIẾP TỪ BẢNG KẾ HOẠCH", expanded=False):
+            with st.expander("⚡ ĐỔI NHANH GIỜ ĐĂNG / NGÀY ĐĂNG 1 BÀI LẺ", expanded=False):
                 with st.form(f"{key_prefix}_quick_sched_form"):
                     options_map = {}
                     for p in posts_day:
                         t_disp = p["post_time_str"] if p["post_time_str"] else "Chưa xếp giờ"
                         lbl = f"[{p['platform']} | {t_disp} - {p['post_date_str']}] {p['title']} (Vỏ {p['tab_source']})"
                         options_map[lbl] = p
-                    sel_post_lbl = st.selectbox("Chọn bài viết / nền tảng cần xếp hoặc đổi lịch:", list(options_map.keys()))
-                    q_c1, q_c2, q_c3 = st.columns([1, 1, 1.2])
+                    sel_post_lbl = st.selectbox("Chọn bài viết cần xếp hoặc đổi lịch:", list(options_map.keys()))
+                    q_c1, q_c2 = st.columns(2)
                     new_q_time = q_c1.time_input("⏰ Giờ đăng mới:", value=dt_time(9, 0), step=timedelta(minutes=15), key=f"{key_prefix}_qt")
                     new_q_date = q_c2.date_input("📅 Ngày đăng mới:", value=planner_date, format="DD/MM/YYYY", key=f"{key_prefix}_qd")
-                    apply_scope = q_c3.radio(
-                        "Phạm vi áp dụng:",
-                        ["Chỉ nền tảng đang chọn", "Tất cả nền tảng của bài này"],
-                        key=f"{key_prefix}_qscope"
-                    )
-                    st.markdown("---")
-                    
-                    # BẮT ĐẦU KHỐI LỆNH TRONG FORM: Tất cả các dòng dưới đây phải thụt lề VÀO TRONG (cùng một mức lề)
-                    if st.form_submit_button("💾 LƯU PHÊ DUYỆT & CẬP NHẬT TRÊN SHEET", type="primary", use_container_width=True):
-                        merged_link_duyet_update = merge_text_link(e_texttin, e_ld)
-                        
-                        # Nếu BTV cập nhật text thì gọi AI quét ngầm luôn
-                        if e_texttin and len(e_texttin.strip()) >= 10:
-                            queue_bg_scan(e_texttin.strip(), "", post_date_str=date_str_display)
+                    st.caption("Do cột THỜI GIAN ĐĂNG BÀI gộp chung cho các nền tảng cùng bài, thao tác sẽ cập nhật cho toàn bộ đầu bài này.")
 
-                        # ================= LOGIC TỰ ĐỘNG ĐỔI TRẠNG THÁI (SMART AUTO-STATUS) =================
-                        ok_keywords = ["ok", "duyệt", "done", "nhất trí", "tốt", "được", "triển khai", "lên đi", "oke", "okie"]
-                        
-                        has_tcsx_cmt = bool(e_tcsx_new.strip())
-                        has_ldp_cmt = bool(e_ldp_new.strip())
-                        
-                        tcsx_is_ok = e_tcsx_ok or any(w in e_tcsx_new.lower() for w in ok_keywords)
-                        ldp_is_ok = e_ldp_ok or any(w in e_ldp_new.lower() for w in ok_keywords)
-
-                        for idx, st_val in platform_updates.items():
-                            curr_st = st_val['STATUS']
-                            if curr_st in ["✅ Đã duyệt", "✅ Đã đăng", "Posted", "Scheduled", "Hủy"]:
-                                continue
+                    if st.form_submit_button("💾 CẬP NHẬT LỊCH ĐĂNG NGAY", type="primary", use_container_width=True):
+                        chosen_p = options_map[sel_post_lbl]
+                        t_str_formatted = new_q_time.strftime("%H:%M:%S") if new_q_time else ""
+                        d_str_formatted = new_q_date.strftime("%d/%m/%Y")
+                        with st.spinner("⏳ Đang cập nhật lịch đăng..."):
+                            try:
+                                quick_reschedule_sync(chosen_p["tab_source"], chosen_p["group_indices"], t_str_formatted, d_str_formatted)
+                                st.success(f"✅ Đã xếp lịch '{chosen_p['title']}' vào lúc {new_q_time.strftime('%H:%M')} ngày {d_str_formatted}!")
+                                time.sleep(0.3)
+                                st.rerun()
+                            except Exception as q_err:
+                                st.error(f"Lỗi khi cập nhật lịch: {q_err}")
                                 
-                            if ldp_is_ok:
-                                st_val['STATUS'] = "Đã duyệt/Chờ đăng"
-                            elif has_ldp_cmt and not ldp_is_ok:
-                                st_val['STATUS'] = "Yêu cầu sửa (LĐP)"
-                            elif has_tcsx_cmt and not tcsx_is_ok:
-                                st_val['STATUS'] = "Yêu cầu sửa (TCSX)"
-                            elif tcsx_is_ok:
-                                st_val['STATUS'] = "Gửi duyệt LĐP"
-                            elif e_ld.strip() and curr_st in ["Chờ xử lý", "Đang biên tập", "📝 BTV đang hoàn thiện"]:
-                                st_val['STATUS'] = "Gửi duyệt TCSX"
-
-                        final_tcsx = build_appended_comment(all_old_tcsx, e_tcsx_new, e_tcsx_ok) if is_shift_tcsx else all_old_tcsx
-                        final_ldp = build_appended_comment(all_old_ldp, e_ldp_new, e_ldp_ok) if is_shift_ldp else all_old_ldp
-                        final_td = build_appended_comment(all_old_td, e_td_new, e_td_ok)
-
-                        AI_ENGINE["executor"].submit(
-                            bg_update_post, tab_name_current, first_row_idx, e_nd, e_ng, e_ns,
-                            final_tcsx, final_ldp, final_td, merged_link_duyet_update, platform_updates
-                        )
-                        st.success("✅ Đã lưu! Phân tích ngôn ngữ báo trạng thái đã tự động cập nhật.")
-                        time.sleep(0.4)
-                        clear_cache_and_rerun()
-
     else:
         # CHẾ ĐỘ XEM LỊCH TUẦN (7 NGÀY KIỂU META PLANNER)
         monday = planner_date - timedelta(days=planner_date.weekday())
@@ -3361,9 +3765,29 @@ def open_post_popup(sel_product, tab_name_current, target_date, list_nv, curr_na
         final_ldp = build_appended_comment(all_old_ldp, e_ldp_new, e_ldp_ok) if is_shift_ldp else all_old_ldp
         final_td = build_appended_comment(all_old_td, e_td_new, e_td_ok)
 
+        orig_lsp_vals = [str(r.get('LINK SẢN PHẨM', '') or fallback_group_lsp).strip() for _, r in group_df.iterrows()]
+        new_lsp_vals = [str(platform_updates[idx].get('LINK_SP', '')).strip() for idx in group_df.index]
+        orig_snapshot = {
+            "nd": str(first_row_data['NỘI DUNG_GROUP']),
+            "ng": str(first_row_data.get('NGUỒN', '')),
+            "ns": str(first_row_data['NHÂN SỰ']),
+            "tcsx": all_old_tcsx,
+            "ldp": all_old_ldp,
+            "td": all_old_td,
+            "tg": format_thoi_gian_dang(first_row_data.get('THỜI GIAN ĐĂNG BÀI', ''), None, target_date),
+            "lsp": "\n".join(list(dict.fromkeys([x for x in orig_lsp_vals if x]))),
+            "lsp_changed": (orig_lsp_vals != new_lsp_vals),
+            "link_duyet_changed": (
+                str(e_texttin).strip() != str(current_text).strip()
+                or str(e_ld).strip() != str(current_link).strip()
+            ),
+            "status_map": {idx: str(r.get('STATUS', '')) for idx, r in group_df.iterrows()},
+        }
+
         AI_ENGINE["executor"].submit(
             bg_update_post, tab_name_current, first_row_idx, e_nd, e_ng, e_ns,
-            final_tcsx, final_ldp, final_td, merged_link_duyet_update, platform_updates
+            final_tcsx, final_ldp, final_td, merged_link_duyet_update, platform_updates,
+            orig_snapshot
         )
         st.success("✅ Đã lưu! Hệ thống đang đồng bộ ngầm lên Google Sheet.")
         time.sleep(0.4)
