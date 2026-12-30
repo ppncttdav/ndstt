@@ -29,180 +29,442 @@ from gspread_formatting import *
 # ================= CẤU HÌNH HỆ THỐNG =================
 st.set_page_config(page_title="PHÒNG NỘI DUNG SỐ & TRUYỀN THÔNG", page_icon="🏢", layout="wide")
 
-# --- MÃ CSS TÀNG HÌNH CHỐNG CHỚP/MỜ MÀN HÌNH & GIAO DIỆN META PLANNER ---
+# --- GIAO DIỆN MODERN SWISS STUDIO (SÁNG TẠO / AGENCY SỐ) ---
 st.markdown("""
 <style>
-/* CSS cho Bảng cuộn Timeline & Meta Planner */
-    .meta-planner-wrap {
-        border: 1px solid #dfe3e8;
-        border-radius: 12px;
-        background: #f8f9fa;
-        max-height: 640px;
-        overflow: auto;
-        box-shadow: 0 2px 10px rgba(0,0,0,0.04);
-    }
-    .meta-table {
-        width: 100%;
-        border-collapse: separate;
-        border-spacing: 0;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        font-size: 13px;
-    }
-    .meta-table thead th {
-        position: sticky;
-        top: 0;
-        z-index: 20;
-        background: #ffffff;
-        color: #1c1e21;
-        font-weight: 700;
-        padding: 12px 10px;
-        border-bottom: 2px solid #e4e6eb;
-        border-right: 1px solid #eef0f3;
-        text-align: center;
-        min-width: 195px;
-    }
-    .meta-table thead th.time-col-hdr {
-        position: sticky;
-        left: 0;
-        z-index: 30;
-        min-width: 92px;
-        max-width: 92px;
-        background: #f0f2f5;
-    }
-    .meta-table tbody td {
-        padding: 6px 8px;
-        border-bottom: 1px solid #ebedf0;
-        border-right: 1px solid #eef0f3;
-        vertical-align: top;
-        background: #ffffff;
-    }
-    .meta-table tbody tr.slot-busy td {
-        background: #fbfcfe;
-    }
-    .meta-table tbody td.time-cell {
-        position: sticky;
-        left: 0;
-        z-index: 10;
-        background: #f7f8fa;
-        font-weight: 700;
-        color: #4b4f56;
-        text-align: center;
-        vertical-align: middle;
-        border-right: 2px solid #dfe3e8;
-        font-size: 12.5px;
-    }
-    .meta-card {
-        background: #ffffff;
-        border: 1px solid #d8dfea;
-        border-left: 4px solid #1877f2;
-        border-radius: 8px;
-        padding: 8px 10px;
-        margin-bottom: 6px;
-        box-shadow: 0 1px 4px rgba(0,0,0,0.06);
-        text-align: left;
-    }
-    .meta-card.conflict {
-        border: 1.5px solid #dc3545 !important;
-        border-left: 5px solid #dc3545 !important;
-        background: #fff5f5 !important;
-    }
-    .meta-card.cross-warn {
-        border: 1.5px solid #fd7e14 !important;
-        border-left: 5px solid #fd7e14 !important;
-        background: #fff9f2 !important;
-    }
-    .meta-card-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 4px;
-        font-size: 11.5px;
-        font-weight: 700;
-    }
-    .meta-time-badge {
-        background: #e7f3ff;
-        color: #1877f2;
-        padding: 2px 6px;
-        border-radius: 4px;
-        font-weight: 700;
-    }
-    .meta-time-badge.conflict-badge {
-        background: #dc3545;
-        color: #ffffff;
-    }
-    .meta-card-title {
-        font-weight: 600;
-        color: #1c1e21;
-        font-size: 12.5px;
-        line-height: 1.35;
-        margin-bottom: 4px;
-        word-break: break-word;
-    }
-    .meta-card-sub {
-        font-size: 11px;
-        color: #65676b;
-        display: flex;
-        justify-content: space-between;
-        gap: 4px;
-        flex-wrap: wrap;
-    }
-    .slot-empty-pill {
-        color: #b0b3b8;
-        font-size: 11px;
-        text-align: center;
-        padding: 6px 2px;
-        border: 1px dashed #e4e6eb;
-        border-radius: 6px;
-    }
-    .slot-cooldown-pill {
-        color: #d97706;
-        background: #fffbeb;
-        font-size: 11px;
-        text-align: center;
-        padding: 5px 4px;
-        border: 1px dashed #fcd34d;
-        border-radius: 6px;
-    }
-/* Ép Streamlit không được làm mờ khối dữ liệu khi Reload */
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap');
+
+:root {
+    --bg-canvas: #F4F5F2;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #EAECE6;
+    --ink: #18181B;
+    --ink-muted: #52525B;
+    --emerald: #065F46;
+    --emerald-hover: #047857;
+    --emerald-soft: #ECFDF5;
+    --marker: #FACC15;
+    --marker-soft: #FEF9C3;
+    --danger: #DC2626;
+    --danger-soft: #FEF2F2;
+}
+
+/* Chống làm mờ màn hình khi Reload/Fragment */
 [data-stale="true"], div[data-stale="true"] {
     opacity: 1 !important;
     filter: none !important;
     transition: none !important;
     pointer-events: auto !important;
 }
-/* CSS cho Bảng Thống Kê Tin Bài Tương Tác (Khung cuộn cố định) */
+
+/* Nền & Bộ chữ gốc (Không đụng vào font Material Icons của Streamlit) */
+html, body, [data-testid="stAppViewContainer"], .stApp {
+    background-color: var(--bg-canvas) !important;
+    color: var(--ink) !important;
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+p, li, label, input, textarea, select, td, th, button {
+    font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+h1, h2, h3, h4, h5, h6,
+[data-testid="stHeadingWithActionElements"] * {
+    font-family: 'Bricolage Grotesque', sans-serif !important;
+    letter-spacing: -0.025em !important;
+    color: var(--ink) !important;
+}
+h1 {
+    font-weight: 800 !important;
+    font-size: 2rem !important;
+}
+
+/* Sidebar phong cách Studio viền mực */
+section[data-testid="stSidebar"] {
+    background-color: var(--bg-subtle) !important;
+    border-right: 1.5px solid var(--ink) !important;
+}
+section[data-testid="stSidebar"] .stAlert {
+    background-color: var(--bg-surface) !important;
+    border: 1.5px solid var(--ink) !important;
+    border-radius: 6px !important;
+    box-shadow: 3px 3px 0px var(--ink) !important;
+}
+
+/* Tabs điều hướng sắc nét */
+div[data-baseweb="tab-list"] {
+    gap: 6px !important;
+    border-bottom: 2px solid var(--ink) !important;
+    padding-bottom: 0 !important;
+}
+button[data-baseweb="tab"] {
+    font-family: 'Bricolage Grotesque', sans-serif !important;
+    font-weight: 700 !important;
+    font-size: 0.92rem !important;
+    color: var(--ink-muted) !important;
+    background: transparent !important;
+    border: 1.5px solid transparent !important;
+    border-bottom: none !important;
+    border-radius: 6px 6px 0 0 !important;
+    padding: 8px 14px !important;
+    transition: all 0.12s ease !important;
+}
+button[data-baseweb="tab"]:hover {
+    background: var(--bg-surface) !important;
+    color: var(--ink) !important;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+    background: var(--marker) !important;
+    color: var(--ink) !important;
+    border: 1.5px solid var(--ink) !important;
+    border-bottom: 2px solid var(--marker) !important;
+}
+div[data-baseweb="tab-highlight"] {
+    display: none !important;
+}
+
+/* Thẻ KPI Metric kiểu Swiss */
+[data-testid="stMetric"] {
+    background: var(--bg-surface) !important;
+    border: 1.5px solid var(--ink) !important;
+    border-radius: 6px !important;
+    padding: 10px 14px !important;
+    box-shadow: 3px 3px 0px var(--ink) !important;
+}
+[data-testid="stMetricLabel"] p {
+    font-size: 0.78rem !important;
+    font-weight: 600 !important;
+    color: var(--ink-muted) !important;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+[data-testid="stMetricValue"] {
+    font-family: 'JetBrains Mono', monospace !important;
+    font-weight: 700 !important;
+    font-size: 1.45rem !important;
+    color: var(--ink) !important;
+}
+
+/* Nút bấm phẳng, viền mực & đổ bóng cứng khi di chuột */
+.stButton > button,
+.stLinkButton > a,
+.stDownloadButton > button,
+.stFormSubmitButton > button {
+    border-radius: 6px !important;
+    border: 1.5px solid var(--ink) !important;
+    font-weight: 600 !important;
+    transition: transform 0.1s ease, box-shadow 0.1s ease !important;
+}
+.stButton > button[kind="primary"],
+.stFormSubmitButton > button[kind="primary"],
+.stDownloadButton > button[kind="primary"],
+.stLinkButton > a[kind="primary"] {
+    background-color: var(--emerald) !important;
+    color: #FFFFFF !important;
+    box-shadow: 2px 2px 0px var(--ink) !important;
+}
+.stButton > button[kind="primary"]:hover,
+.stFormSubmitButton > button[kind="primary"]:hover,
+.stDownloadButton > button[kind="primary"]:hover,
+.stLinkButton > a[kind="primary"]:hover {
+    background-color: var(--emerald-hover) !important;
+    transform: translate(-1px, -1px) !important;
+    box-shadow: 3px 3px 0px var(--ink) !important;
+}
+.stButton > button[kind="secondary"],
+.stLinkButton > a[kind="secondary"] {
+    background-color: var(--bg-surface) !important;
+    color: var(--ink) !important;
+}
+.stButton > button[kind="secondary"]:hover,
+.stLinkButton > a[kind="secondary"]:hover {
+    background-color: var(--marker-soft) !important;
+    transform: translate(-1px, -1px) !important;
+    box-shadow: 2px 2px 0px var(--ink) !important;
+}
+
+/* Expander, Container viền mực, Input & Dialog */
+div[data-testid="stExpander"],
+div[data-testid="stVerticalBlockBorderWrapper"] > div {
+    border: 1.5px solid var(--ink) !important;
+    border-radius: 8px !important;
+    background: var(--bg-surface) !important;
+}
+div[data-testid="stDialog"] > div[role="dialog"] {
+    border: 2px solid var(--ink) !important;
+    border-radius: 10px !important;
+    box-shadow: 6px 6px 0px var(--ink) !important;
+    background: var(--bg-canvas) !important;
+}
+input, textarea, div[data-baseweb="select"] > div {
+    border-radius: 6px !important;
+}
+
+/* === KHỐI HIỂN THỊ KÍP TRỰC (VỎ TRỰC SỐ + TODAY IN 2) === */
+.crew-board {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 12px;
+    margin: 8px 0 14px 0;
+}
+@media (max-width: 960px) {
+    .crew-board { grid-template-columns: 1fr; }
+}
+.crew-panel {
+    background: var(--bg-surface);
+    border: 1.5px solid var(--ink);
+    border-radius: 8px;
+    padding: 12px 14px;
+    box-shadow: 3px 3px 0px var(--ink);
+}
+.crew-panel-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1.5px solid var(--ink);
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+}
+.crew-panel-title {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-weight: 800;
+    font-size: 0.92rem;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+}
+.crew-count-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--marker);
+    color: var(--ink);
+    border: 1px solid var(--ink);
+    padding: 2px 7px;
+    border-radius: 4px;
+}
+.crew-count-pill.emerald {
+    background: var(--emerald);
+    color: #FFFFFF;
+}
+.crew-lead-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.crew-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--ink);
+    border-radius: 5px;
+    padding: 4px 8px;
+    font-size: 12.5px;
+    line-height: 1.25;
+}
+.crew-chip.btv-chip {
+    background: var(--emerald-soft);
+    border-color: var(--emerald);
+}
+.crew-chip.t2-main {
+    background: var(--marker-soft);
+    border-color: var(--ink);
+}
+.crew-role-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+}
+.crew-chip.btv-chip .crew-role-tag {
+    color: var(--emerald);
+}
+.crew-name-val {
+    font-weight: 700;
+    color: var(--ink);
+}
+.crew-section-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    margin: 6px 0 5px 0;
+}
+
+/* === BẢNG CUỘN TIMELINE & META PLANNER (SWISS STUDIO) === */
+.meta-planner-wrap {
+    border: 1.5px solid var(--ink);
+    border-radius: 8px;
+    background: var(--bg-surface);
+    max-height: 640px;
+    overflow: auto;
+    box-shadow: 4px 4px 0px var(--ink);
+}
+.meta-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+}
+.meta-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg-subtle);
+    color: var(--ink);
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-weight: 700;
+    padding: 12px 10px;
+    border-bottom: 2px solid var(--ink);
+    border-right: 1px solid #D4D4D8;
+    text-align: center;
+    min-width: 195px;
+}
+.meta-table thead th.time-col-hdr {
+    position: sticky;
+    left: 0;
+    z-index: 30;
+    min-width: 96px;
+    max-width: 96px;
+    background: var(--marker);
+    border-right: 2px solid var(--ink);
+}
+.meta-table tbody td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #E4E4E7;
+    border-right: 1px solid #E4E4E7;
+    vertical-align: top;
+    background: var(--bg-surface);
+}
+.meta-table tbody tr.slot-busy td {
+    background: #FAFAF8;
+}
+.meta-table tbody td.time-cell {
+    position: sticky;
+    left: 0;
+    z-index: 10;
+    background: var(--bg-canvas);
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    color: var(--ink);
+    text-align: center;
+    vertical-align: middle;
+    border-right: 2px solid var(--ink);
+    font-size: 12px;
+}
+.meta-card {
+    background: var(--bg-surface);
+    border: 1.5px solid var(--ink);
+    border-left: 5px solid var(--emerald);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    text-align: left;
+}
+.meta-card.conflict {
+    border: 1.5px solid var(--danger) !important;
+    border-left: 5px solid var(--danger) !important;
+    background: var(--danger-soft) !important;
+}
+.meta-card.cross-warn {
+    border: 1.5px solid #EA580C !important;
+    border-left: 5px solid #EA580C !important;
+    background: #FFF7ED !important;
+}
+.meta-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.meta-time-badge {
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--marker);
+    color: var(--ink);
+    border: 1px solid var(--ink);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+}
+.meta-time-badge.conflict-badge {
+    background: var(--danger);
+    color: #FFFFFF;
+    border-color: var(--danger);
+}
+.meta-card-title {
+    font-weight: 600;
+    color: var(--ink);
+    font-size: 12.5px;
+    line-height: 1.35;
+    margin-bottom: 4px;
+    word-break: break-word;
+}
+.meta-card-sub {
+    font-size: 11px;
+    color: var(--ink-muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.slot-empty-pill {
+    color: #A1A1AA;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-align: center;
+    padding: 6px 2px;
+    border: 1px dashed #D4D4D8;
+    border-radius: 4px;
+}
+.slot-cooldown-pill {
+    color: #92400E;
+    background: var(--marker-soft);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-align: center;
+    padding: 5px 4px;
+    border: 1px dashed #CA8A04;
+    border-radius: 4px;
+}
+
+/* === DANH SÁCH THẺ TIN BÀI TƯƠNG TÁC (SWISS STUDIO) === */
 .post-list-container {
     max-height: 600px;
     overflow-y: auto;
     padding-right: 8px;
 }
 .post-card-row {
-    background: #ffffff;
-    border: 1px solid #dfe3e8;
-    border-left: 5px solid #1877f2;
-    border-radius: 8px;
+    background: var(--bg-surface);
+    border: 1.5px solid var(--ink);
+    border-left: 6px solid var(--ink);
+    border-radius: 6px;
     padding: 10px 12px;
-    margin-bottom: 6px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-    transition: all 0.15s ease-in-out;
+    margin-bottom: 8px;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 .post-card-row:hover {
-    box-shadow: 0 4px 10px rgba(24,119,242,0.1);
-    border-color: #b0c4de;
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0px var(--ink);
 }
 .post-card-row.urgent {
-    border: 1px solid #dc3545 !important;
-    border-left: 5px solid #dc3545 !important;
-    background: #fff5f5 !important;
+    border: 1.5px solid var(--danger) !important;
+    border-left: 6px solid var(--danger) !important;
+    background: var(--danger-soft) !important;
 }
 .post-card-row.approved {
-    border-left: 5px solid #28a745 !important;
-    background: #f9fffb !important;
+    border-left: 6px solid var(--emerald) !important;
+    background: var(--emerald-soft) !important;
 }
 .urgent-badge {
     display: inline-block;
-    background: #dc3545;
-    color: #ffffff;
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--danger);
+    color: #FFFFFF;
     font-size: 11px;
     font-weight: 700;
     padding: 2px 6px;
@@ -211,27 +473,31 @@ st.markdown("""
 }
 .plat-chip {
     display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
     padding: 2px 6px;
     border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    color: #ffffff;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #FFFFFF;
     margin-right: 4px;
     margin-bottom: 2px;
+    border: 1px solid rgba(24,24,27,0.2);
 }
 .ai-mini-badge {
     display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
     padding: 2px 6px;
     border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 10.5px;
+    font-weight: 700;
     margin-top: 3px;
+    border: 1px solid var(--ink);
 }
 .selected-item {
-        border: 2px solid #ff4b4b !important;
-        background-color: #fff4f4 !important;
-        box-shadow: 0 4px 10px rgba(255, 75, 75, 0.2);
-    }
+    border: 2px solid var(--ink) !important;
+    background-color: var(--marker-soft) !important;
+    box-shadow: 4px 4px 0px var(--ink) !important;
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -1545,7 +1811,124 @@ def fetch_vo_truc_so(tab_name):
     return exists, df, roster_names, r_roles
 
 fetch_vo_truc_so.clear = _fetch_vo_truc_so_cached.clear
+TODAY_IN_2_SHEET_KEY = "1B1i5H0mfAwFiN6oPxUd6uiJxWW_PjGdhkPb7wbvzh9Q"
 
+@st.cache_data(ttl=120, show_spinner=False)
+def fetch_today_in_2(date_str):
+    try:
+        client = get_gspread_client_cached()
+        if not client:
+            return False, [], None
+        sh_t2 = client.open_by_key(TODAY_IN_2_SHEET_KEY)
+        wks = sh_t2.worksheet(date_str)
+        return True, wks.get_all_values(), wks.id
+    except Exception:
+        return False, [], None
+
+def extract_today_in_2_roster(raw_data_t2):
+    labels = ['Lãnh đạo Ban', 'LĐP', 'TCSX', 'BT1/MC', 'BT2', 'Hỗ trợ', 'Hiệu đính', 'Thẩm định']
+    roster = ["--"] * 8
+    for i, row in enumerate(raw_data_t2):
+        row_joined = " ".join(str(x) for x in row)
+        if "Lãnh đạo Ban" in row_joined or "Lãnh đạo phòng" in row_joined:
+            if i + 1 < len(raw_data_t2):
+                pulled = raw_data_t2[i + 1]
+                roster = [(str(v).strip() if str(v).strip() else "--") for v in (pulled + [""] * 8)[:8]]
+            break
+    return list(zip(labels, roster))
+
+def render_crew_board_html(roster_names, r_roles, date_str_display):
+    def _clean_person(val):
+        s = str(val or "").strip()
+        return "" if s in ("", "--", "nan", "None") else s
+
+    # 1. Tách rõ Chỉ huy ca & từng BTV trực số (ghi rõ tên + mảng phụ trách)
+    role_short_map = {
+        0: "LĐ Ban",
+        1: "LĐP / TKTS",
+        2: "MXH + Video",
+        3: "TCSX / LPS",
+        4: "TKTS (2)",
+        5: "SX Video, LPS",
+        6: "Cổng TTĐT",
+        7: "App",
+    }
+    leads = []
+    for idx in (0, 1, 3):
+        name = _clean_person(roster_names[idx] if idx < len(roster_names) else "")
+        leads.append((role_short_map[idx], name or "Chưa phân công"))
+
+    btv_members = []
+    for idx in (2, 5, 6, 7, 4):
+        name = _clean_person(roster_names[idx] if idx < len(roster_names) else "")
+        if name:
+            btv_members.append((role_short_map[idx], name))
+
+    leads_html = "".join(
+        f'<span class="crew-chip"><span class="crew-role-tag">{html_lib.escape(r_lbl)}:</span>'
+        f'<span class="crew-name-val">{html_lib.escape(p_name)}</span></span>'
+        for r_lbl, p_name in leads
+    )
+
+    if btv_members:
+        btv_html = "".join(
+            f'<span class="crew-chip btv-chip"><span class="crew-role-tag">{html_lib.escape(r_lbl)}:</span>'
+            f'<span class="crew-name-val">{html_lib.escape(p_name)}</span></span>'
+            for r_lbl, p_name in btv_members
+        )
+    else:
+        btv_html = '<span style="font-size:12px;color:#71717A;">Chưa phân công BTV trực số</span>'
+
+    # 2. Lấy kíp Today in 2 cùng ngày
+    t2_exists, t2_raw, _ = fetch_today_in_2(date_str_display)
+    if t2_exists and t2_raw:
+        t2_pairs = extract_today_in_2_roster(t2_raw)
+        t2_active = [(lbl, name) for lbl, name in t2_pairs if _clean_person(name)]
+        t2_badge = f'<span class="crew-count-pill">{len(t2_active)} nhân sự</span>'
+        t2_chips = []
+        for lbl, name in t2_pairs:
+            clean_n = _clean_person(name)
+            # Luôn hiển thị 4 vị trí chính (LĐP, TCSX, BT1/MC, BT2); các vị trí phụ chỉ hiện khi có tên
+            if lbl in ("LĐP", "TCSX", "BT1/MC", "BT2"):
+                cls = "crew-chip t2-main" if lbl in ("BT1/MC", "BT2") else "crew-chip"
+                t2_chips.append(
+                    f'<span class="{cls}"><span class="crew-role-tag">{html_lib.escape(lbl)}:</span>'
+                    f'<span class="crew-name-val">{html_lib.escape(clean_n or "Chưa phân công")}</span></span>'
+                )
+            elif clean_n:
+                t2_chips.append(
+                    f'<span class="crew-chip"><span class="crew-role-tag">{html_lib.escape(lbl)}:</span>'
+                    f'<span class="crew-name-val">{html_lib.escape(clean_n)}</span></span>'
+                )
+        t2_body = f'<div class="crew-lead-row">{"".join(t2_chips)}</div>'
+    else:
+        t2_badge = '<span class="crew-count-pill">Chưa tạo vỏ</span>'
+        t2_body = f'<div style="font-size:12.5px;color:#52525B;padding:4px 0;">Chưa khởi tạo vỏ bản tin <b>Today in 2</b> ngày {html_lib.escape(date_str_display)}.</div>'
+
+    st.markdown(
+        f'''
+        <div class="crew-board">
+            <div class="crew-panel">
+                <div class="crew-panel-hdr">
+                    <span class="crew-panel-title">👥 Kíp Trực Số ({html_lib.escape(date_str_display)})</span>
+                    <span class="crew-count-pill emerald">{len(btv_members)} BTV trực</span>
+                </div>
+                <div class="crew-lead-row">{leads_html}</div>
+                <div class="crew-section-sub">BTV trực số theo mảng:</div>
+                <div class="crew-lead-row" style="margin-bottom:0;">{btv_html}</div>
+            </div>
+            <div class="crew-panel">
+                <div class="crew-panel-hdr">
+                    <span class="crew-panel-title">📺 Kíp Today in 2</span>
+                    {t2_badge}
+                </div>
+                {t2_body}
+            </div>
+        </div>
+        ''',
+        unsafe_allow_html=True,
+    )
+    
 @st.cache_data(ttl=18000, show_spinner=False)
 def _fetch_tai_khoan_cached():
     sh = ket_noi_sheet(SHEET_MAIN)
@@ -3324,17 +3707,7 @@ else:
                 if role == 'ToChucSanXuat':
                     is_shift_tcsx = True
 
-                with st.expander("👥 THÔNG TIN EKIP TRỰC SỐ", expanded=False):
-                    try:
-                        c1, c2, c3, c4 = st.columns(4)
-                        cols_1 = [c1, c2, c3, c4]
-                        for i in range(4):
-                            if i < len(roster_names_current): cols_1[i].markdown(f"<p style='color:gray; font-size:12px; margin-bottom:0px;'>{r_roles_current[i]}</p><b>{roster_names_current[i]}</b>", unsafe_allow_html=True)
-                        st.write("---"); c5, c6, c7, c8 = st.columns(4); cols_2 = [c5, c6, c7, c8]
-                        for i in range(4):
-                            idx = i + 4
-                            if idx < len(roster_names_current): cols_2[i].markdown(f"<p style='color:gray; font-size:12px; margin-bottom:0px;'>{r_roles_current[idx]}</p><b>{roster_names_current[idx]}</b>", unsafe_allow_html=True)
-                    except: pass
+                render_crew_board_html(roster_names_current, r_roles_current, date_str_display)
 
                 st.write("")
                 filter_opt = st.pills(
@@ -3487,17 +3860,35 @@ else:
                                 btv_cols[i].metric(label=b, value=f"{done_b}/{total_b}") 
 
                         st.write("")
-                        fig_btv = px.histogram(df_summary, y="BTV", color="Tiến độ", orientation='h', 
-                                               color_discrete_map={
-                                                   "✅ Đã duyệt": "#28a745",
-                                                   "🔴 Cần sửa": "#dc3545",
-                                                   "🚨 Cảnh báo rủi ro": "#ff0000",
-                                                   "🔄 BTV đã sửa": "#007bff",
-                                                   "👀 Chờ TCSX duyệt": "#ffc107",
-                                                   "⏳ Chờ LĐP duyệt": "#fd7e14",
-                                                   "📝 BTV đang hoàn thiện": "#6c757d"
-                                               })
-                        fig_btv.update_layout(barmode='stack', yaxis_title=None, xaxis_title="Số lượng bài", margin=dict(l=0, r=0, t=10, b=0), height=200)
+                        
+                        fig_btv = px.histogram(
+                            df_summary,
+                            y="BTV",
+                            color="Tiến độ",
+                            orientation="h",
+                            color_discrete_map={
+                                "✅ Đã duyệt": "#065F46",
+                                "🔴 Cần sửa": "#DC2626",
+                                "🚨 Cảnh báo rủi ro": "#991B1B",
+                                "🔄 BTV đã sửa": "#2563EB",
+                                "👀 Chờ TCSX duyệt": "#EAB308",
+                                "⏳ Chờ LĐP duyệt": "#EA580C",
+                                "📝 BTV đang hoàn thiện": "#71717A",
+                            },
+                        )
+                        fig_btv.update_layout(
+                            barmode="stack",
+                            yaxis_title=None,
+                            xaxis_title="Số lượng bài",
+                            margin=dict(l=0, r=0, t=28, b=0),
+                            height=210,
+                            paper_bgcolor="rgba(0,0,0,0)",
+                            plot_bgcolor="#FFFFFF",
+                            font=dict(family="IBM Plex Sans, sans-serif", color="#18181B", size=12),
+                            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, title=None),
+                        )
+                        fig_btv.update_xaxes(showgrid=True, gridcolor="#E4E4E7", linecolor="#18181B", linewidth=1)
+                        fig_btv.update_yaxes(linecolor="#18181B", linewidth=1)
                         st.plotly_chart(fig_btv, use_container_width=True)
 
                 # Chạy khối Biểu đồ
