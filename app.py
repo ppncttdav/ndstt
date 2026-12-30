@@ -1842,7 +1842,6 @@ def render_crew_board_html(roster_names, r_roles, date_str_display):
         s = str(val or "").strip()
         return "" if s in ("", "--", "nan", "None") else s
 
-    # 1. Tách rõ Chỉ huy ca & từng BTV trực số (ghi rõ tên + mảng phụ trách)
     role_short_map = {
         0: "LĐB",
         1: "LĐP",
@@ -1883,11 +1882,9 @@ def render_crew_board_html(roster_names, r_roles, date_str_display):
     t2_exists, t2_raw, _ = fetch_today_in_2(date_str_display)
     if t2_exists and t2_raw:
         t2_pairs = extract_today_in_2_roster(t2_raw)
-        t2_active = [(lbl, name) for lbl, name in t2_pairs if _clean_person(name)]
         t2_chips = []
         for lbl, name in t2_pairs:
             clean_n = _clean_person(name)
-            # Luôn hiển thị 4 vị trí chính (LĐP, TCSX, BT1/MC, BT2); các vị trí phụ chỉ hiện khi có tên
             if lbl in ("LĐP", "TCSX", "BT1/MC", "BT2"):
                 cls = "crew-chip t2-main" if lbl in ("BT1/MC", "BT2") else "crew-chip"
                 t2_chips.append(
@@ -1901,7 +1898,6 @@ def render_crew_board_html(roster_names, r_roles, date_str_display):
                 )
         t2_body = f'<div class="crew-lead-row">{"".join(t2_chips)}</div>'
     else:
-        t2_badge = '<span class="crew-count-pill">Chưa tạo vỏ</span>'
         t2_body = f'<div style="font-size:12.5px;color:#52525B;padding:4px 0;">Chưa khởi tạo vỏ bản tin <b>Today in 2</b> ngày {html_lib.escape(date_str_display)}.</div>'
 
     st.markdown(
@@ -1918,7 +1914,6 @@ def render_crew_board_html(roster_names, r_roles, date_str_display):
             <div class="crew-panel">
                 <div class="crew-panel-hdr">
                     <span class="crew-panel-title">📺 Kíp Today in 2</span>
-                    {t2_badge}
                 </div>
                 {t2_body}
             </div>
